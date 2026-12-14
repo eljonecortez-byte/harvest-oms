@@ -7,13 +7,13 @@
  */
 importScripts('./db.js');
 
-const CACHE_VERSION = 'v2.5.1';
+const CACHE_VERSION = 'v2.8.0';
 const STATIC_CACHE = 'harvest-static-' + CACHE_VERSION;
 const RUNTIME_CACHE = 'harvest-runtime-' + CACHE_VERSION;
 const WEATHER_TTL = 30 * 60 * 1000;
 
 const APP_SHELL = [
-  './', './index.html', './styles.css', './db.js', './effects.js', './app.js', './forms.js', './pages.js', './sap.js', './insights.js', './idcard.js', './manifest.json',
+  './', './index.html', './styles.css', './db.js', './effects.js', './app.js', './forms.js', './pages.js', './sap.js', './insights.js', './idcard.js', './messages.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png',
   './backgrounds/bg-sunrise.jpg'   // default photo; the others are saved for offline use the first time someone picks them
@@ -112,7 +112,32 @@ self.addEventListener('message', (event) => {
   if (msg.type === 'SYNC_NOW') event.waitUntil(HarvestSync.run({ source: 'sw-message' }));
 });
 
+
+// ---------------------------------------------------------------------------
+// Push notifications (Firebase Cloud Messaging sends data-only messages; we show them here,
+// so they appear even when the app is closed). If the app is open and in front, it refreshes instead.
+// ---------------------------------------------------------------------------
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { const j = event.data ? event.data.json() : {}; d = j.data || j.notification || j; }
+  catch (e) { d = { title: 'Harvest OMS', body: event.data ? event.data.text() : '' }; }
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    wins.forEach((w) => w.postMessage({ type: 'PUSH', data: d }));
+    const front = wins.find((w) => w.focused && w.visibilityState === 'visible');
+    if (front && d.tag !== 'test') return;            // the open app already shows it
+    await self.registration.showNotification(d.title || 'Harvest OMS', {
+      body: d.body || '', icon: './icons/icon-192.png', badge: './icons/favicon-32.png', tag: d.tag || undefined, renotify: !!d.tag,
+      vibrate: [200, 100, 200], data: { link: d.link || '#dashboard' }
+    });
+  })());
+});
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow('./index.html#sync-center'))));
+  const link = (event.notification.data && event.notification.data.link) || '#sync-center';   // sync notifications have no link
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { if (w.url.indexOf(self.registration.scope) === 0) { await w.focus(); w.postMessage({ type: 'OPEN', link: link }); return; } }
+    await self.clients.openWindow(new URL('./index.html' + link, self.registration.scope).href);
+  })());
 });
