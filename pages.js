@@ -94,12 +94,12 @@
     const local = (await HarvestDB.all('submissions')).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     const statsC = await HarvestDB.getConfig('statsCache');
     const hour = new Date().getHours();
-    const greet = hour < 12 ? 'Magandang Kapa sa Umaga' : hour < 18 ? 'Maganda kapa sa Hapon' : 'Magandang Gabi';
+    const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const root = el(`
       <section class="hero card">
-        <div><h2>${greet}, ${esc(u.name.split(' ')[0])}</h2>
+        <div class="hero-who">${App.avatarHtml(u, 'avatar-hero')}<div><h2>${greet}, ${esc(u.name.split(' ')[0])}</h2>
           <p class="muted">${esc(App.roleLabel(u.role))} • ${esc(App.scopeText())} • ${App.online ? '<span class="text-ok">● Online</span>' : '<span class="text-warn">● Offline – saving to device</span>'}</p>
-          <p class="muted small">Last sync: ${last && last.finishedAt ? `${timeAgo(last.finishedAt)} (${last.synced} sent${last.failed ? `, ${last.failed} failed` : ''})` : 'not yet'}</p></div>
+          <p class="muted small">Last sync: ${last && last.finishedAt ? `${timeAgo(last.finishedAt)} (${last.synced} sent${last.failed ? `, ${last.failed} failed` : ''})` : 'not yet'}</p></div></div>
         <button class="btn btn-primary" id="dash-sync">⟳ Sync now</button>
       </section>
       <h3 class="section-title">This device</h3>
@@ -263,7 +263,7 @@
     const isOwner = String(r.userId).toLowerCase() === App.user.userId.toLowerCase();
     if (App.perms.review || (isOwner && r.status === 'Needs Review')) actions.unshift({ label: '✎ Correct a value', cls: 'btn-ghost', onClick: () => { correctionModal(r, type, onChange); } });
     if (App.perms.review) decisionsFor(type).slice().reverse().forEach(([d, cls]) => actions.unshift({ label: d, cls, onClick: () => decisionModal(r, type, d, onChange) }));
-    if (type === 'enrollment' && /tapper/i.test(String(r.enrollType || '')) && App.idcard) actions.unshift({ label: '🪪 View ID' + (r.tapperId ? ' ' + r.tapperId : ''), cls: 'btn-secondary', onClick: () => { App.idcard.view(r.txnId, { preferServer: true }); return false; } });
+    if (type === 'enrollment' && /tapper|caretaker/i.test(String(r.enrollType || '')) && App.idcard) actions.unshift({ label: '🪪 View ID' + (r.tapperId ? ' ' + r.tapperId : ''), cls: 'btn-secondary', onClick: () => { App.idcard.view(r.txnId, { preferServer: true }); return false; } });
     modal({ title: `${formIcon(type)} ${formLabel(type)}`, body: html, wide: true, actions });
   }
   App.serverRecordModal = serverRecordModal;
@@ -684,9 +684,13 @@
       </div>
       <div class="grid-2">
         <div class="card"><div class="card-header"><h3 class="card-title">👤 Account</h3></div>
+          <div class="acct-photo">${App.avatarHtml(u, 'avatar-lg')}<div><b>${esc(u.name)}</b><div class="small muted">${u.avatar ? 'Your profile photo' : 'No profile photo yet'}</div><button class="btn btn-secondary btn-sm" id="st-photo">📷 ${u.avatar ? 'Change photo' : 'Add your photo'}</button></div></div>
           <table class="kv"><tr><th>Name</th><td>${esc(u.name)}</td></tr><tr><th>User ID</th><td class="mono">${esc(u.userId)}</td></tr><tr><th>Role</th><td>${esc(App.roleLabel(u.role))}</td></tr>
           <tr><th>Your area</th><td>${esc(App.scopeText())}</td></tr><tr><th>Session</th><td>${s.mode === 'online' ? 'Online sign-in' : 'Offline sign-in'}${s.expiresAt ? ` • valid until ${fmtDateTime(s.expiresAt)}` : ''}</td></tr></table>
+          <div class="form-group mt"><label class="form-label">📱 My mobile number <span class="muted small">(for calls and SMS from your team)</span></label>
+            <div class="pin-row"><input class="form-input" id="st-phone" inputmode="tel" placeholder="e.g. 0917 123 4567" value="${esc(u.phone || '')}"><button class="btn btn-secondary" id="st-phone-save">Save</button></div></div>
           <div class="btn-row"><button class="btn btn-secondary" id="st-reauth">Renew session</button><button class="btn btn-danger" id="st-logout">Sign out</button></div></div>
+        ${App.messages ? App.messages.settingsCard() : ''}
         <div class="card"><div class="card-header"><h3 class="card-title">🔗 Backend</h3></div>
           <p class="small mono break">${esc(url || 'Not configured')}</p><div id="gas-test" class="small"></div>
           <div class="btn-row"><button class="btn btn-secondary" id="st-url">Change URL</button><button class="btn btn-ghost" id="st-test" ${url ? '' : 'disabled'}>Test connection</button></div></div>
@@ -705,9 +709,9 @@
           <button class="btn btn-secondary" id="st-clean">Clean up now</button></div>
       </div>
       ${App.perms.manage ? `<div class="card"><div class="card-header"><h3 class="card-title">🛠️ Administration</h3></div>
-        <div class="tabs"><button class="tab" data-at="users">Users</button><button class="tab" data-at="md">Master data</button><button class="tab" data-at="rules">Validation rules</button><button class="tab" data-at="sources">Data sources</button></div>
+        <div class="tabs"><button class="tab" data-at="users">Users</button><button class="tab" data-at="md">Master data</button><button class="tab" data-at="rules">Validation rules</button><button class="tab" data-at="sources">Data sources</button><button class="tab" data-at="alerts">Notifications</button></div>
         <div id="admin-body" class="loading-inline">${App.online ? 'Loading…' : 'Administration requires a connection.'}</div></div>` : ''}
-      <p class="muted small center">Harvest OMS 2.5.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
+      <p class="muted small center">Harvest OMS 2.8.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
     $$('[data-theme-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setTheme(b.dataset.themePick); $$('[data-theme-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); });
     $$('[data-fx-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setEffects(b.dataset.fxPick); $$('[data-fx-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); if (b.dataset.fxPick !== 'off') HarvestFX.enter(root); });
     const markBg = (k) => $$('.bg-t', root).forEach((x) => x.classList.toggle('on', (x.dataset.bgPick || 'custom') === k));
@@ -719,6 +723,16 @@
       catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
     };
+    $('#st-photo', root).onclick = () => App.photoDialog();
+    $('#st-phone-save', root).onclick = async () => {
+      if (!App.online) return toast('Saving your number needs a connection', 'error');
+      try {
+        const r = await HarvestAPI.call('setMyProfile', { phone: $('#st-phone', root).value });
+        const s2 = Object.assign({}, App.state.session); s2.user = Object.assign({}, s2.user, { phone: r.phone }); App.state.session = s2; await HarvestDB.setConfig('session', s2);
+        $('#st-phone', root).value = r.phone; toast(r.phone ? 'Mobile number saved' : 'Mobile number removed', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    };
+    if (App.messages) App.messages.wireSettings(root, () => App.render());
     $('#st-reauth', root).onclick = () => App.reauth();
     $('#st-logout', root).onclick = () => App.logout();
     $('#st-url', root).onclick = () => App.backendDialog();
@@ -755,7 +769,7 @@
           const list = r.users.filter((x) => (!adminState.uRole || x.role === adminState.uRole) && (!q || (x.name + ' ' + x.userId).toLowerCase().includes(q)))
             .sort((a2, b2) => (a2.isActive === b2.isActive ? 0 : a2.isActive ? -1 : 1) || r.roles.indexOf(a2.role) - r.roles.indexOf(b2.role) || String(a2.name).localeCompare(b2.name));
           $('#u-list', box).innerHTML = list.map((x) => `<div class="user-card ${x.isActive ? '' : 'inactive'}" data-edit-user="${esc(x.userId)}" role="button" tabindex="0">
-              <div class="user-avatar sm">${esc(String(x.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</div>
+              ${App.avatarHtml(x, 'sm')}
               <div class="user-main"><div><b>${esc(x.name)}</b> <span class="mono small muted">${esc(x.userId)}</span></div>
                 ${x.areaProblem ? `<div class="small text-err">⚠ ${esc(x.areaProblem)}</div>` : ''}<div class="small">${esc(areaOf(x))}${x.assignedSupervisor ? ` · reports to <b>${esc(x.assignedSupervisor)}</b>` : ''}</div></div>
               <div class="user-side"><span class="badge role-${esc(x.role)}">${esc(App.roleLabel(x.role))}</span>${x.isActive ? '' : '<span class="badge badge-red">Deactivated</span>'}</div></div>`).join('') || '<p class="muted">No users match.</p>';
@@ -777,6 +791,36 @@
         $('#md-cat', box).onchange = (e) => { adminState.mdCat = e.target.value; drawAdmin(root); };
         $('#md-add', box).onclick = () => mdModal({ category: adminState.mdCat }, () => drawAdmin(root));
         $$('[data-md]', box).forEach((b) => b.onclick = () => mdModal(Object.assign({ category: adminState.mdCat }, list.find((x) => x.key === b.dataset.md)), () => drawAdmin(root)));
+      } else if (adminState.tab === 'alerts') {
+        const a = await HarvestAPI.call('getAlertSettings', {});
+        const ready = a.firebaseConfig && a.vapidKey && a.serviceAccount;
+        box.innerHTML = `<div class="banner ${ready ? 'banner-ok' : 'banner-info'} small">${ready ? `✓ Push notifications are set up – <b>${a.devices}</b> device(s) have them turned on.` : 'Push notifications are not set up yet. Follow <b>SETUP-GUIDE.md → Part H</b> (about 15 minutes, free).'}</div>
+          <h4>🔔 Push notifications (Firebase – free)</h4>
+          <div class="form-group"><label class="form-label">1. Firebase web app config <span class="muted small">(Project settings → Your apps → SDK setup → Config)</span></label>
+            <textarea class="form-input mono small" id="al-cfg" rows="6" placeholder='const firebaseConfig = { apiKey: "…", authDomain: "…", projectId: "…", messagingSenderId: "…", appId: "…" };'>${esc(a.firebaseConfig)}</textarea></div>
+          <div class="form-group"><label class="form-label">2. Web Push certificate key pair <span class="muted small">(Project settings → Cloud Messaging → Web configuration → Key pair)</span></label>
+            <input class="form-input mono small" id="al-vapid" value="${esc(a.vapidKey)}" placeholder="BExxxx…"></div>
+          <div class="form-group"><label class="form-label">3. Service account key <span class="muted small">(Project settings → Service accounts → Generate new private key → open the file and paste everything)</span></label>
+            ${a.serviceAccount ? `<div class="small text-ok">✓ Saved: ${esc(a.serviceAccount.client_email)}. Leave the box empty to keep it.</div>` : ''}
+            <textarea class="form-input mono small" id="al-sa" rows="4" placeholder='{ "type": "service_account", "project_id": "…", "private_key": "-----BEGIN PRIVATE KEY-----…", … }'></textarea>
+            <div class="form-hint">Kept in the Apps Script's private settings. It is never shown again or sent to phones.</div></div>
+          <h4 class="mt">📩 SMS for urgent alerts (optional – Semaphore, about ₱0.50 per text)</h4>
+          <p class="small muted">Only new <b>discrepancies</b> are sent by SMS, to the supervisors / Harvest Officers of that field who saved a mobile number. Chat messages are never sent by SMS.</p>
+          <div class="form-grid"><div class="form-group"><label class="form-label">Semaphore API key ${a.smsKeySet ? '<span class="text-ok small">✓ saved</span>' : ''}</label><input class="form-input mono small" id="al-smskey" placeholder="${a.smsKeySet ? 'leave empty to keep' : 'from semaphore.co → Account'}"></div>
+            <div class="form-group"><label class="form-label">Sender name <span class="muted small">(approved by Semaphore, optional)</span></label><input class="form-input" id="al-sender" maxlength="11" value="${esc(a.smsSender)}" placeholder="SEMAPHORE"></div>
+            <div class="form-group"><label class="form-label">SMS alerts</label><select class="form-input" id="al-smson"><option value="0">Off</option><option value="1" ${a.smsEnabled ? 'selected' : ''}>On – urgent discrepancies</option></select></div></div>
+          <div class="form-error hidden" id="al-err"></div>
+          <div class="btn-row"><button class="btn btn-primary" id="al-save">Save</button><button class="btn btn-secondary" id="al-test" ${ready ? '' : 'disabled'}>Send me a test notification</button><button class="btn btn-ghost" id="al-sms" ${a.smsKeySet ? '' : 'disabled'}>Send me a test SMS</button></div>`;
+        $('#al-save', box).onclick = async () => {
+          const er = $('#al-err', box); er.classList.add('hidden');
+          const body = { firebaseConfig: $('#al-cfg', box).value, vapidKey: $('#al-vapid', box).value, smsSender: $('#al-sender', box).value, smsEnabled: $('#al-smson', box).value === '1' };
+          if ($('#al-sa', box).value.trim()) body.serviceAccount = $('#al-sa', box).value.trim();
+          if ($('#al-smskey', box).value.trim()) body.smsApiKey = $('#al-smskey', box).value.trim();
+          try { await HarvestAPI.call('saveAlertSettings', body); toast('Notification settings saved', 'success'); drawAdmin(root); }
+          catch (e) { er.textContent = e.message; er.classList.remove('hidden'); }
+        };
+        $('#al-test', box).onclick = async () => { try { const r = await HarvestAPI.call('testAlert', { channel: 'push' }); toast(r.sent ? 'Sent to ' + r.sent + ' of your devices' : 'None of your devices has notifications on – turn them on in the Notifications card above', r.sent ? 'success' : 'warn'); } catch (e) { toast(e.message, 'error'); } };
+        $('#al-sms', box).onclick = async () => { try { const r = await HarvestAPI.call('testAlert', { channel: 'sms' }); toast(r.sent ? 'Test SMS sent to your number' : 'SMS not sent: ' + (r.reason || r.result), r.sent ? 'success' : 'warn'); } catch (e) { toast(e.message, 'error'); } };
       } else if (adminState.tab === 'sources') {
         const r = await HarvestAPI.call('listDataSources', {});
         box.innerHTML = `<p class="small muted">Google Sheets that feed the app. <b>sap</b> = sap production (Sap Production & Tapper Insights; several sheets are combined, e.g. one per year or area). <b>billing</b> = billing / payroll (Sap Billing). The app only reads these sheets. Share each sheet (Viewer) with the account that owns the Apps Script.</p>
@@ -841,6 +885,7 @@
     const leaders = (lists.users || []).filter((u) => u.isActive && ['Supervisor', 'HarvestOfficer'].includes(u.role));
     const pin0 = isNew ? genPin() : '';
     modal({ title: isNew ? 'Register a user' : 'Edit ' + x.name, wide: true, sticky: true, body: `
+      ${isNew ? '' : `<div class="acct-photo" style="margin-bottom:6px">${App.avatarHtml(x, 'avatar-lg')}<div><div class="small muted">${x.avatar ? 'Profile photo (set by the user)' : 'No profile photo – users add their own'}</div><button type="button" class="btn btn-ghost btn-sm" id="uf-photo">📷 ${x.avatar ? 'Change / remove photo' : 'Add photo for this user'}</button></div></div>`}
       ${isNew ? '' : `<div class="btn-row"><button type="button" class="btn btn-secondary btn-sm" id="uf-check">🔍 Check what ${esc(String(x.name || '').split(' ')[0])} sees (cluster → fields → tappers)</button></div>`}
       <div class="form-group"><label class="form-label">Role *</label><select class="form-input" id="uf-role">${roles.map((r2) => `<option value="${r2}" ${r2 === x.role ? 'selected' : ''}>${App.roleLabel(r2)}</option>`).join('')}</select><div class="form-hint" id="uf-role-help"></div></div>
       <div class="form-grid">
@@ -858,6 +903,7 @@
       <div class="form-grid">
         <div class="form-group" data-sup><label class="form-label">Reports to (supervisor)</label><select class="form-input" id="uf-sup"><option value="">— none —</option>${leaders.map((u) => `<option value="${esc(u.userId)}" ${u.userId === x.assignedSupervisor ? 'selected' : ''}>${esc(u.name)} (${esc(u.userId)}) · ${esc(App.roleLabel(u.role))}</option>`).join('')}${x.assignedSupervisor && !leaders.some((u) => u.userId === x.assignedSupervisor) ? `<option selected>${esc(x.assignedSupervisor)}</option>` : ''}</select></div>
         <div class="form-group"><label class="form-label">Email <span class="muted small">(optional – for discrepancy alerts)</span></label><input class="form-input" type="email" id="uf-email" value="${esc(x.email || '')}"></div>
+        <div class="form-group"><label class="form-label">Mobile number <span class="muted small">(optional – for calls / SMS)</span></label><input class="form-input" id="uf-phone" inputmode="tel" placeholder="0917 123 4567" value="${esc(x.phone || '')}"></div>
         <div class="form-group"><label class="form-label">${isNew ? 'PIN *' : 'New PIN (leave blank to keep the current one)'}</label><div class="pin-row"><input class="form-input mono" id="uf-pin" inputmode="numeric" maxlength="8" value="${pin0}" placeholder="4–8 digits"><button type="button" class="btn btn-secondary btn-sm" id="uf-gen">🎲 New PIN</button></div></div>
         <div class="form-group"><label class="form-label">Status</label><select class="form-input" id="uf-active"><option value="1" ${x.isActive ? 'selected' : ''}>Active – can sign in</option><option value="0" ${x.isActive ? '' : 'selected'}>Deactivated – cannot sign in</option></select></div>
       </div><div class="form-error hidden" id="uf-err"></div>`,
@@ -873,7 +919,7 @@
         if (help.need === 'munis' && !munis) return fail('Tick the municipality this Harvest Officer is responsible for');
         if (help.need === 'clusters' && !clusters && !fields) return fail('Tick the cluster(s) this Supervisor is responsible for');
         if (pin && !/^\d{4,8}$/.test(pin)) return fail('PIN must be 4–8 digits');
-        const user = { userId: isNew ? $('#uf-id').value.trim().toUpperCase().replace(/\s+/g, '') : x.userId, name: $('#uf-name').value.trim(), role, assignedFields: fields, assignedClusters: clusters, assignedMunicipalities: munis, assignedSupervisor: $('#uf-sup').value.trim(), email: $('#uf-email').value.trim(), pin, isActive: $('#uf-active').value === '1' };
+        const user = { userId: isNew ? $('#uf-id').value.trim().toUpperCase().replace(/\s+/g, '') : x.userId, name: $('#uf-name').value.trim(), role, assignedFields: fields, assignedClusters: clusters, assignedMunicipalities: munis, assignedSupervisor: $('#uf-sup').value.trim(), email: $('#uf-email').value.trim(), phone: $('#uf-phone').value.trim(), pin, isActive: $('#uf-active').value === '1' };
         try { await HarvestAPI.call('saveUser', { user: Object.assign({ isNew }, user) }); }
         catch (e) { return fail(e.message); }
         done();
@@ -896,6 +942,7 @@
     $('#uf-more').addEventListener('toggle', () => { $$('[data-area]').forEach((el) => { if (el.dataset.area !== 'all') { el.dataset.forced = $('#uf-more').open ? '1' : ''; } }); applyRole(); });
     $('#uf-gen').onclick = () => { $('#uf-pin').value = genPin(); };
     if ($('#uf-check')) $('#uf-check').onclick = () => checkArea(x.userId);
+    if ($('#uf-photo')) $('#uf-photo').onclick = () => App.photoDialog(x, (av) => { x.avatar = av; done(); });
     // fields that make up whole clusters → offer to assign the cluster instead (new fields in that cluster are then included automatically)
     const suggest = () => {
       const box = $('#uf-suggest'); if (!box) return;
