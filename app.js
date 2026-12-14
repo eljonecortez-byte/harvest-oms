@@ -365,7 +365,7 @@
   const TITLES = {
     dashboard: 'Dashboard', 'submission-history': 'Submission History', 'sync-center': 'Synchronization Center',
     'supervisor-dashboard': 'Supervisor Dashboard', 'discrepancy-center': 'Discrepancy Center', 'management-dashboard': 'Management Dashboard',
-    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper ID Management'
+    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages'
   };
   function currentRoute() {
     const h = (location.hash || '#dashboard').slice(1);
@@ -407,6 +407,7 @@
   function openSidebar() { document.body.classList.add('sidebar-open'); $('#menu-toggle').setAttribute('aria-expanded', 'true'); }
   function closeSidebar() { document.body.classList.remove('sidebar-open'); $('#menu-toggle').setAttribute('aria-expanded', 'false'); }
   function wireNav() {
+    ['#user-pill', '#header-avatar'].forEach((id) => { const el = $(id); if (!el) return; el.addEventListener('click', () => App.photoDialog()); el.addEventListener('keydown', (e) => { if (e.key === 'Enter') App.photoDialog(); }); });
     $$('[data-route]').forEach((el) => {
       el.addEventListener('click', () => App.go(el.dataset.route));
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); App.go(el.dataset.route); } });
@@ -426,11 +427,75 @@
       $('#install-btn').classList.add('hidden');
     });
   }
+  // ===========================================================================
+  // Profile photos
+  // ===========================================================================
+  App.initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase() || '?';
+  App.avatarHtml = (u, cls) => `<div class="user-avatar ${cls || ''}">${u && u.avatar ? `<img src="${u.avatar}" alt="">` : esc(App.initials(u && u.name))}</div>`;
+  /** Square-crops and shrinks a photo to 224 px JPEG (≈15 KB) so it fits the Avatars sheet and loads fast on any phone. */
+  function shrinkPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onerror = () => reject(new Error('Could not read the photo'));
+      r.onload = () => {
+        const im = new Image();
+        im.onerror = () => reject(new Error('That file is not a photo this phone can open'));
+        im.onload = () => {
+          const side = Math.min(im.naturalWidth, im.naturalHeight), S = 224;
+          const c = document.createElement('canvas'); c.width = S; c.height = S;
+          const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+          g.drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) / 3, side, side, 0, 0, S, S);   // a bit above centre keeps faces in frame
+          let q = 0.82, url = c.toDataURL('image/jpeg', q);
+          while (url.length > 60000 && q > 0.4) { q -= 0.12; url = c.toDataURL('image/jpeg', q); }
+          resolve(url);
+        };
+        im.src = r.result;
+      };
+      r.readAsDataURL(file);
+    });
+  }
+  /** Change / remove a photo. Without `target` it is the signed-in user's own photo; Administrators can pass another user. */
+  App.photoDialog = function (target, onDone) {
+    const me = App.user, self = !target || target.userId.toLowerCase() === me.userId.toLowerCase();
+    const who = self ? me : target;
+    let pending = who.avatar || '';
+    const m = modal({ title: self ? 'My profile photo' : 'Photo – ' + who.name, body: `
+      <div class="avatar-edit"><div id="pd-prev">${App.avatarHtml(Object.assign({}, who, { avatar: pending }), 'avatar-xl')}</div>
+        <div><p class="small muted">${self ? 'Your photo is shown next to your name on every phone or computer you sign in on, and to supervisors and administrators in the user list.' : 'Administrators can remove or replace a photo that is not suitable.'}</p>
+        <label class="btn btn-secondary"><input type="file" accept="image/*" id="pd-file" hidden>📷 Take or choose a photo</label>
+        <button type="button" class="btn btn-ghost" id="pd-remove" ${pending ? '' : 'disabled'}>Remove photo</button>
+        <div class="form-error hidden" id="pd-err"></div></div></div>`,
+      actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'btn-primary', onClick: async () => {
+        if (!App.online) { const er = $('#pd-err'); er.textContent = 'Saving a photo needs a connection.'; er.classList.remove('hidden'); return false; }
+        try {
+          await HarvestAPI.call('setAvatar', { userId: who.userId, avatar: pending });
+          if (self) {
+            const s = Object.assign({}, App.state.session); s.user = Object.assign({}, s.user, { avatar: pending });
+            App.state.session = s; await HarvestDB.setConfig('session', s);
+            const creds = await HarvestDB.getConfig('offlineCreds', {}); const c = creds[me.userId.toLowerCase()];
+            if (c) { c.user = Object.assign({}, c.user, { avatar: pending }); await HarvestDB.setConfig('offlineCreds', creds); }
+            applyRole(); App.render();
+          }
+          toast(pending ? 'Photo saved' : 'Photo removed', 'success');
+          if (onDone) onDone(pending);
+        } catch (e) { const er = $('#pd-err'); er.textContent = e.message; er.classList.remove('hidden'); return false; }
+      } }] });
+    const prev = () => { $('#pd-prev').innerHTML = App.avatarHtml(Object.assign({}, who, { avatar: pending }), 'avatar-xl'); $('#pd-remove').disabled = !pending; };
+    $('#pd-file').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { pending = await shrinkPhoto(f); prev(); } catch (err) { toast(err.message, 'error'); }
+      e.target.value = '';
+    };
+    $('#pd-remove').onclick = () => { pending = ''; prev(); };
+    return m;
+  };
+
   function applyRole() {
     const u = App.user, p = App.perms;
     $('#user-display-name').textContent = u.name;
     $('#user-role-display').textContent = roleLabel(u.role) + (App.state.session.mode === 'offline' ? ' • offline sign-in' : '');
-    $('#user-avatar-initials').textContent = (u.name || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+    $('#user-avatar-initials').innerHTML = u.avatar ? `<img src="${u.avatar}" alt="">` : esc(App.initials(u.name));
+    $('#header-avatar').innerHTML = u.avatar ? `<img src="${u.avatar}" alt="">` : esc(App.initials(u.name));
     const formRoutes = App.forms ? App.forms.routeMap() : {};
     Object.keys(formRoutes).forEach((route) => {
       const allowed = (p.forms || []).includes(formRoutes[route]);
@@ -469,6 +534,7 @@
     await App.refreshBadges();
     if (!location.hash) location.hash = '#dashboard';
     render();
+    if (App.messages) App.messages.start();
     if (App.online && App.state.session.token) refreshSession().then(() => loadMasterData()).then(() => App.sync({ source: 'startup' }));
   }
   async function backendDialog(fromLogin) {
