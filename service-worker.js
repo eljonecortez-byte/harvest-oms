@@ -7,13 +7,13 @@
  */
 importScripts('./db.js');
 
-const CACHE_VERSION = 'v2.8.0';
+const CACHE_VERSION = 'v2.9.0';
 const STATIC_CACHE = 'harvest-static-' + CACHE_VERSION;
 const RUNTIME_CACHE = 'harvest-runtime-' + CACHE_VERSION;
 const WEATHER_TTL = 30 * 60 * 1000;
 
 const APP_SHELL = [
-  './', './index.html', './styles.css', './db.js', './effects.js', './app.js', './forms.js', './pages.js', './sap.js', './insights.js', './idcard.js', './messages.js', './manifest.json',
+  './', './index.html', './styles.css', './db.js', './effects.js', './app.js', './forms.js', './pages.js', './sap.js', './insights.js', './idcard.js', './messages.js', './palms.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png',
   './backgrounds/bg-sunrise.jpg'   // default photo; the others are saved for offline use the first time someone picks them
