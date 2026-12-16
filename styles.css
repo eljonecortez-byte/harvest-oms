@@ -762,3 +762,33 @@ body[data-theme="night"] .pf-big { fill: #E6EFE9; } body[data-theme="night"] .pf
 .pf-tbl tr.row-sel td { background: var(--gold-soft); } #pf-body.refetching { opacity: .55; transition: opacity .2s; pointer-events: none; }
 #pf-week { min-width: 260px; }
 .pf-swipe { display: none; margin: 0 0 4px; } @media (max-width: 860px) { .pf-swipe { display: block; } }
+
+/* ===================== Ladder & Kubo Monitoring ===================== */
+.am-flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.am-step { background: var(--white); border: 1px solid #E9C65A; border-radius: 12px; padding: 7px 12px; font: 700 .84rem var(--font); color: var(--text); text-decoration: none; box-shadow: var(--shadow); }
+a.am-step:hover { background: var(--gold-soft); } .am-step small { display: block; font-weight: 500; color: var(--text3); font-size: .7rem; } .am-arr { color: #B9C2BC; font-size: 1.1rem; }
+.am-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.am-tile { background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow); } .am-tile.click { cursor: pointer; } .am-tile.click:hover { border-color: var(--c); }
+.am-tl { font: 700 .76rem var(--font); color: var(--text2); } .am-tv { font: 800 1.5rem var(--font); color: var(--text); } .am-ts { font-size: .74rem; color: var(--text3); }
+.am-tbl td, .am-tbl th { white-space: nowrap; vertical-align: middle; } .am-mu { color: var(--text3); opacity: .8; }
+.am-tbl tr.am-replaced td { opacity: .55; }
+.am-chip { display: inline-block; padding: 2px 8px; border-radius: 10px; font: 700 .72rem var(--font); } .am-pat { background: #E8F1DC; color: #3F6E1E; } .am-kaw { background: #E3EEFA; color: #1E4E8C; } .am-tir { background: #F4E8FA; color: #6B2F8A; } .am-oth { background: var(--cream-2); color: var(--text2); }
+.am-st { display: inline-block; padding: 3px 9px; border-radius: 12px; font: 700 .74rem var(--font); }
+.am-st.ok { background: var(--leaf-soft); color: #1B6B45; } .am-st.due { background: var(--amber-soft); color: #8A5A00; } .am-st.over { background: var(--red-soft); color: #A5281B; } .am-st.wait { background: #EEF1F4; color: #4B5B66; } .am-st.gray { background: var(--cream-2); color: var(--text2); }
+.am-age { display: flex; align-items: center; gap: 8px; } .am-age b { min-width: 58px; text-align: right; font-size: .82rem; }
+.am-bar { position: relative; width: 130px; height: 10px; border-radius: 5px; background: #CDEBD9; } .am-bar.plain { background: #E3E7E4; }
+.am-bar .z { position: absolute; top: 0; bottom: 0; background: #FBE2A8; } .am-bar .x { position: absolute; top: 0; bottom: 0; right: 0; background: #F6C9C1; border-radius: 0 5px 5px 0; }
+.am-bar i { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--text); }
+.am-life { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.am-lf { border: 1px solid var(--line); border-radius: 12px; padding: 10px; } .am-lf h4 { margin: 0 0 6px; }
+.am-n { display: inline-block; width: 70px; padding: 4px 8px; min-height: 0; text-align: center; font-weight: 800; }
+.am-scale { height: 10px; border-radius: 5px; margin: 10px 0 4px; background: linear-gradient(90deg, #9ED3B5 0, #9ED3B5 var(--a), #FBE2A8 var(--a), #FBE2A8 var(--b), #F6C9C1 var(--b)); }
+.am-kubo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; } .am-sw { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
+.am-h4 { margin: 14px 0 4px; font-size: .86rem; }
+@media (max-width: 1100px) { .am-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .am-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .am-tv { font-size: 1.2rem; } }
+.am-tbl { font-size: .8rem; } .am-tbl td, .am-tbl th { padding: 7px 6px; } .am-tbl th { font-size: .66rem; } .am-tbl td.am-wrap { white-space: normal; min-width: 90px; max-width: 140px; }
+.am-tbl .am-bar { width: 96px; } .am-tbl .am-st { white-space: normal; max-width: 230px; line-height: 1.3; }
+#am-tbl th:last-child, #am-tbl td:last-child { position: sticky; right: 0; background: var(--white); box-shadow: -8px 0 10px -8px rgba(0,0,0,.18); z-index: 1; }
+body[data-theme="night"] #am-tbl th:last-child, body[data-theme="night"] #am-tbl td:last-child { background: #16231C; }
+#am-tbl td:last-child { min-width: 190px; }
