@@ -283,7 +283,7 @@
   function buildPayload(rec, atts) {
     const data = JSON.parse(JSON.stringify(rec.data || {}));
     atts.forEach((a) => {
-      if (a.field === 'evidenceUrls') { (data.evidenceUrls = Array.isArray(data.evidenceUrls) ? data.evidenceUrls : []).push(a.viewUrl); }
+      if (/Urls$/.test(a.field)) { (data[a.field] = Array.isArray(data[a.field]) ? data[a.field] : []).push(a.viewUrl); }   // several photos
       else data[a.field] = a.viewUrl;
     });
     return {
