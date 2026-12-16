@@ -1,5 +1,6 @@
 /* Harvest OMS – Messages, tap-to-call and push notifications
- * - Chats: direct (inside each person's area) and one group per cluster. Rules are enforced on the server.
+ * - Chats: direct (inside each person's area) and group chats that users make themselves, choosing who is inside. Rules are enforced on the server.
+ * - The list shows everyone you can reach, with a 📞 call and 💬 chat button on each row.
  * - Offline: messages wait in an outbox on the phone (⏱) and are sent when signal returns; chats are cached for reading offline.
  * - New messages arrive by polling while the app is open (cheap "anything new?" check) and by push notifications when it is closed.
  * - Calls / SMS / Viber / WhatsApp use the phone's own apps (tel:, sms:, viber:, wa.me).
@@ -62,10 +63,11 @@
     const c = S.contacts && S.contacts.people.find((p) => p.userId.toLowerCase() === id);
     return cv ? Object.assign({}, c || {}, cv.with) : c || { userId: userId, name: userId, role: '' };
   }
+  function groupFor(convId) { return S.contacts && (S.contacts.groups || []).find((x) => x.convId.toUpperCase() === String(convId).toUpperCase()); }
   function convTitle(convId) {
     if (/^grp:/.test(convId)) {
-      const g = (S.contacts && S.contacts.groups.find((x) => x.convId.toUpperCase() === convId.toUpperCase())) || (S.convs || []).find((x) => x.convId === convId && x.group);
-      return g ? (g.name || (g.group && g.group.name)) : convId.slice(4) + ' – Team';
+      const g = groupFor(convId) || (S.convs || []).find((x) => x.convId === convId && x.group);
+      return g ? (g.name || (g.group && g.group.name)) : 'Group chat';
     }
     const other = convId.slice(3).split('|').find((x) => x !== me()) || '';
     return personFor(other).name;
@@ -78,6 +80,7 @@
       const r = await HarvestAPI.call('pollInbox', { v: force ? '' : S.v }, { timeout: 25000 });
       if (r.changed) {
         S.v = r.v; S.convs = r.convs; S.unread = r.unread;
+        if (r.groups && S.contacts) { S.contacts.groups = r.groups; HarvestDB.setConfig('msgContacts', S.contacts); }
         await HarvestDB.setConfig('msgConvs', { convs: r.convs, unread: r.unread });
         badges();
         if (onMessagesPage()) { drawList(); if (S.open) await loadConv(S.open, true); }
@@ -150,20 +153,29 @@
   // Page
   // ---------------------------------------------------------------------------
   let tab = 'all';
+  const FILTERS = [
+    ['all', 'All', () => true],
+    ['unread', 'Unread', (r) => r.unread > 0],
+    ['sup', 'Supervisors', (r) => r.p && r.p.role === 'Supervisor'],
+    ['off', 'Officers', (r) => r.p && r.p.role === 'HarvestOfficer'],
+    ['mgt', 'Management', (r) => r.p && ['Administrator', 'Management'].includes(r.p.role)],
+    ['field', 'Field team', (r) => r.p && ['FieldPersonnel', 'Tapper', 'Caretaker'].includes(r.p.role)],
+    ['grp', 'Group chats', (r) => !!r.g]
+  ];
   App.routes.messages = async (arg) => {
     S.open = arg || null;
     const wrap = document.createElement('div');
     wrap.innerHTML = `<div class="msg-layout ${S.open ? 'in-chat' : ''}" id="msg-layout">
-      <aside class="ch-list card"><div class="ch-head"><h3 class="card-title">💬 Messages</h3><button class="btn btn-primary btn-sm" id="ch-new">＋ New</button></div>
+      <aside class="ch-list mc-panel"><div class="mc-head"><div><h3>💬 Messages &amp; Calls</h3><div class="mc-sub">People and group chats</div></div>
+          <button class="mc-newgrp" id="ch-newgrp" title="Make a group chat">👥＋ Group</button></div>
         <div id="push-hint"></div>
-        <input class="form-input ch-search" id="ch-q" placeholder="Search people or messages">
-        <div class="ch-tabs"><button data-tab="all" class="on">All</button><button data-tab="unread">Unread</button><button data-tab="groups">Groups</button></div>
-        <div class="ch-items" id="ch-items"><div class="muted small" style="padding:14px">Loading…</div></div></aside>
-      <section class="chat-pane card" id="chat-pane"><div class="cp-empty"><div>💬</div><p>Choose a chat, or tap <b>＋ New</b> to message someone.</p></div></section></div>`;
+        <div class="mc-chips" id="mc-chips"></div>
+        <div class="mc-search"><span>🔍</span><input id="ch-q" placeholder="Search name or role" autocomplete="off"></div>
+        <div class="ch-items mc-items" id="ch-items"><div class="mc-empty">Loading…</div></div></aside>
+      <section class="chat-pane card" id="chat-pane"><div class="cp-empty"><div>💬</div><p>Tap <b>💬</b> to chat or <b>📞</b> to call.<br>Make your own group with <b>👥＋ Group</b>.</p></div></section></div>`;
     setTimeout(async () => {
-      $('#ch-new', wrap).onclick = newChat;
+      $('#ch-newgrp', wrap).onclick = () => groupEditor();
       $('#ch-q', wrap).oninput = () => drawList();
-      $$('[data-tab]', wrap).forEach((b) => b.onclick = () => { tab = b.dataset.tab; $$('[data-tab]', wrap).forEach((x) => x.classList.toggle('on', x === b)); drawList(); });
       if (!S.convs) { const c = await HarvestDB.getConfig('msgConvs', null); if (c) { S.convs = c.convs; S.unread = c.unread; } }
       await contacts(true);
       drawList(); pushHint();
@@ -172,25 +184,52 @@
     }, 0);
     return wrap;
   };
+  /** One row per person you can reach and per group you are in; chats with messages first (newest on top), then A–Z. */
+  function rows() {
+    const byConv = {}; (S.convs || []).forEach((c) => { byConv[c.convId.toUpperCase()] = c; });
+    const out = [], seen = {};
+    (S.contacts ? S.contacts.people : []).forEach((p) => {
+      const id = dmId(me(), p.userId), c = byConv[id.toUpperCase()]; seen[id.toUpperCase()] = 1;
+      out.push({ id, p: c && c.with ? Object.assign({}, p, c.with) : p, last: c && c.last, unread: c ? c.unread : 0 });
+    });
+    (S.contacts ? S.contacts.groups || [] : []).forEach((g) => { const c = byConv[g.convId.toUpperCase()]; seen[g.convId.toUpperCase()] = 1; out.push({ id: g.convId, g, last: c && c.last, unread: c ? c.unread : 0 }); });
+    (S.convs || []).forEach((c) => { if (!seen[c.convId.toUpperCase()] && c.with) out.push({ id: c.convId, p: c.with, last: c.last, unread: c.unread }); });   // older chats
+    return out.sort((a, b) => (b.last ? b.last.sentAt : '').localeCompare(a.last ? a.last.sentAt : '') || (a.g ? 1 : 0) - (b.g ? 1 : 0) || (a.p || a.g).name.localeCompare((b.p || b.g).name));
+  }
+  function initials(n) { return App.initials ? App.initials(n) : String(n || '?').slice(0, 2).toUpperCase(); }
+  function callBtn(p) {
+    return p && p.phone ? `<a class="mc-btn mc-call" href="tel:${esc(p.phone)}" title="Call ${esc(p.name)} (${esc(p.phone)})" aria-label="Call">📞</a>`
+      : `<button class="mc-btn mc-call off" data-nophone="${esc(p ? p.name : '')}" title="No mobile number yet" aria-label="No number">📞</button>`;
+  }
   function drawList() {
     const box = $('#ch-items'); if (!box) return;
-    const q = ($('#ch-q') || {}).value ? $('#ch-q').value.toLowerCase() : '';
-    let list = (S.convs || []).slice();
-    // groups you belong to always show, even before the first message
-    (S.contacts ? S.contacts.groups : []).forEach((g) => { if (!list.find((c) => c.convId.toUpperCase() === g.convId.toUpperCase())) list.push({ convId: g.convId, group: { name: g.name }, unread: 0, last: null, members: g.members }); });
-    list = list.filter((c) => (tab !== 'unread' || c.unread) && (tab !== 'groups' || c.group)
-      && (!q || (c.group ? c.group.name : (c.with || {}).name || '').toLowerCase().includes(q) || (c.last && c.last.text.toLowerCase().includes(q))));
-    box.innerHTML = list.map((c) => {
-      const p = c.with || {}; const last = c.last;
-      const lastTxt = last ? (last.fromId.toLowerCase() === me() ? 'You: ' : c.group ? last.fromName.split(' ')[0] + ': ' : '') + (last.text || '📷 Photo') : (c.group ? 'Group chat for everyone in this cluster' : '');
-      const av = c.group ? `<div class="ch-av grp-ic">👥</div>` : `<div class="ch-av">${avatar(p)}${p.online ? '<i class="on-dot"></i>' : ''}</div>`;
-      return `<div class="ch-item ${S.open === c.convId ? 'active' : ''} ${c.unread ? 'unread' : ''}" data-conv="${esc(c.convId)}">${av}
-        <div class="ch-main"><div class="ch-top"><b>${esc(c.group ? c.group.name : p.name || '')}</b><span class="ch-time">${last ? when(last.sentAt) : ''}</span></div>
-        <div class="ch-bot"><span class="ch-last">${esc(lastTxt)}</span>${c.unread ? `<span class="ch-badge">${c.unread}</span>` : ''}</div>
-        <div>${c.group ? '<span class="role-chip grp">Group</span>' : `<span class="role-chip">${esc(ROLE(p.role || ''))}</span>`}</div></div></div>`;
-    }).join('') || `<div class="cp-empty small"><p>No chats yet.</p><button class="btn btn-secondary btn-sm" id="ch-new2">＋ Start a chat</button></div>`;
-    $$('[data-conv]', box).forEach((e) => e.onclick = () => App.go('#messages/' + encodeURIComponent(e.dataset.conv)));
-    const n2 = $('#ch-new2'); if (n2) n2.onclick = newChat;
+    const q = (($('#ch-q') || {}).value || '').toLowerCase().trim();
+    const all = rows();
+    const chips = $('#mc-chips');
+    if (chips) {
+      const shown = FILTERS.filter(([k, , f]) => k === 'all' || k === tab || all.some(f));
+      if (!shown.find(([k]) => k === tab)) tab = 'all';
+      chips.innerHTML = shown.map(([k, label, f]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${label}${k === 'unread' ? ` <b>${all.filter(f).length}</b>` : ''}</button>`).join('');
+      $$('[data-tab]', chips).forEach((b) => b.onclick = () => { tab = b.dataset.tab; drawList(); });
+    }
+    const f = FILTERS.find(([k]) => k === tab)[2];
+    const list = all.filter(f).filter((r) => !q || [r.p ? r.p.name : r.g.name, r.p ? ROLE(r.p.role) : 'group', r.p ? r.p.area : '', r.last ? r.last.text : ''].join(' ').toLowerCase().includes(q));
+    box.innerHTML = list.map((r) => {
+      const last = r.last;
+      const prev = last ? (last.fromId === 'SYSTEM' ? '' : last.fromId.toLowerCase() === me() ? 'You: ' : r.g ? last.fromName.split(' ')[0] + ': ' : '') + (last.text || '📷 Photo') : '';
+      if (r.g) {
+        return `<div class="mc-row ${S.open === r.id ? 'active' : ''} ${r.unread ? 'unread' : ''}" data-conv="${esc(r.id)}"><div class="mc-av grp">👥</div>
+          <div class="mc-main"><b>${esc(r.g.name)}</b><div class="mc-role">Group · ${r.g.members.length} people</div>${prev ? `<div class="mc-last">${esc(prev)}</div>` : ''}</div>
+          ${r.unread ? `<span class="mc-badge">${r.unread}</span>` : ''}<button class="mc-btn mc-chat" data-chat="${esc(r.id)}" aria-label="Open chat">💬</button></div>`;
+      }
+      const p = r.p;
+      return `<div class="mc-row ${S.open === r.id ? 'active' : ''} ${r.unread ? 'unread' : ''}" data-conv="${esc(r.id)}"><div class="mc-av">${p.avatar ? `<img src="${p.avatar}" alt="">` : esc(initials(p.name))}${p.online ? '<i class="on-dot"></i>' : ''}</div>
+        <div class="mc-main"><b>${esc(p.name)}</b><div class="mc-role">${esc(ROLE(p.role || ''))}</div>${prev ? `<div class="mc-last">${esc(prev)}</div>` : ''}</div>
+        ${r.unread ? `<span class="mc-badge">${r.unread}</span>` : ''}${callBtn(p)}<button class="mc-btn mc-chat" data-chat="${esc(r.id)}" aria-label="Chat with ${esc(p.name)}">💬</button></div>`;
+    }).join('') || `<div class="mc-empty">${q ? 'No one matches “' + esc(q) + '”.' : tab === 'grp' ? 'No group chats yet.<br><button class="mc-newgrp" id="ch-newgrp2">👥＋ Make a group</button>' : 'No one to show here.'}</div>`;
+    $$('[data-conv]', box).forEach((e) => e.onclick = (ev) => { if (ev.target.closest('.mc-call')) return; App.go('#messages/' + encodeURIComponent(e.dataset.conv)); });
+    $$('[data-nophone]', box).forEach((b) => b.onclick = (ev) => { ev.stopPropagation(); toast('No mobile number yet – ' + (b.dataset.nophone || '').split(' ')[0] + ' can add it in Settings → Account', 'info'); });
+    const n2 = $('#ch-newgrp2'); if (n2) n2.onclick = () => groupEditor();
   }
   async function drawConv() {
     const pane = $('#chat-pane'); if (!pane || !S.open) return;
@@ -202,6 +241,7 @@
     let html = '', lastDay = '', lastFrom = '';
     msgs.forEach((m) => {
       const d = dayLabel(m.sentAt); if (d !== lastDay) { html += `<div class="day-sep"><span>${d}</span></div>`; lastDay = d; lastFrom = ''; }
+      if (m.fromId === 'SYSTEM') { html += `<div class="sys-msg"><span>${esc(m.text)}</span></div>`; lastFrom = ''; return; }
       const mine = m.fromId.toLowerCase() === me();
       const tick = !mine ? '' : m.status === 'failed' ? `<span class="tick fail" title="${esc(m.error || '')}">⚠ not sent</span>` : m.pending ? '<span class="tick wait">⏱</span>' : (!isGrp && otherRead && otherRead >= m.sentAt) ? '<span class="tick seen">✓✓</span>' : '<span class="tick">✓</span>';
       const who = isGrp && !mine && lastFrom !== m.fromId ? `<div class="b-from">${esc(m.fromName)}</div>` : '';
@@ -209,7 +249,8 @@
       lastFrom = m.fromId;
     });
     const head = isGrp
-      ? `<div class="ch-av grp-ic">👥</div><div class="cp-who"><b>${esc(convTitle(convId))}</b><div class="small muted">Everyone in this cluster</div></div>`
+      ? `<div class="ch-av grp-ic">👥</div><div class="cp-who"><b>${esc(convTitle(convId))}</b><div class="small muted cp-members">${esc(groupLine(convId))}</div></div>
+         <div class="cp-acts"><button class="icon-btn" id="cp-ginfo" title="Group info and members">ⓘ</button></div>`
       : `<div class="ch-av">${avatar(other)}${other.online ? '<i class="on-dot"></i>' : ''}</div><div class="cp-who"><b>${esc(other.name)}</b><div class="small"><span class="role-chip">${esc(ROLE(other.role || ''))}</span> <span class="muted">${esc(other.area || '')}</span> · ${seenText(other)}</div></div>
          <div class="cp-acts">${other.phone ? '<button class="icon-btn call" id="cp-call" title="Call">📞</button>' : ''}<button class="icon-btn" id="cp-info" title="Profile">ⓘ</button></div>`;
     pane.innerHTML = `<div class="cp-head"><button class="btn btn-ghost btn-sm cp-back" id="cp-back" aria-label="Back">‹</button>${head}</div>
@@ -221,6 +262,8 @@
     $('#cp-back', pane).onclick = () => App.go('#messages');
     if ($('#cp-call', pane)) $('#cp-call', pane).onclick = () => profile(other);
     if ($('#cp-info', pane)) $('#cp-info', pane).onclick = () => profile(other);
+    if ($('#cp-ginfo', pane)) $('#cp-ginfo', pane).onclick = () => groupInfo(convId);
+    if ($('.cp-members', pane)) $('.cp-members', pane).onclick = () => groupInfo(convId);
     const inp = $('#cp-in', pane);
     const go = () => { const t = inp.value; inp.value = ''; send(convId, t); };
     $('#cp-send', pane).onclick = go;
@@ -228,6 +271,11 @@
     $('#cp-photo', pane).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { send(convId, inp.value, await shrink(f)); inp.value = ''; } catch (err) { toast(err.message, 'error'); } };
     $$('[data-zoom]', pane).forEach((im) => im.onclick = () => modal({ title: 'Photo', wide: true, body: `<img src="${im.src}" style="width:100%;border-radius:12px">` }));
     $$('.tick.fail', pane).forEach((t) => t.onclick = async () => { const q2 = await outbox(); q2.forEach((x) => { if (x.convId === convId && x.status === 'failed') { x.status = 'waiting'; } }); await saveOutbox(q2); poll(true); });
+  }
+  function groupLine(convId) {
+    const g = groupFor(convId); if (!g) return '';
+    const names = g.members.filter((m) => m.userId.toLowerCase() !== me()).map((m) => m.name.split(' ')[0]);
+    return 'You, ' + names.slice(0, 4).join(', ') + (names.length > 4 ? ' +' + (names.length - 4) + ' more' : '');
   }
   /** Photo for a chat: max 640 px JPEG, small enough for one sheet cell (< 46,000 characters). */
   function shrink(file) {
@@ -266,21 +314,65 @@
       actions: [] });
     $$('[data-close]').forEach((a) => a.addEventListener('click', () => { const m = a.closest('.modal-backdrop'); if (m) setTimeout(() => m.remove(), 0); document.body.classList.remove('modal-open'); }));
   }
-  async function newChat() {
+  /** Make a group chat (no ready-made groups): name it and tick the people to put inside. Also used to edit one. */
+  async function groupEditor(convId) {
     const c = await contacts(true);
-    const groupOf = (p) => ['Administrator', 'Management'].includes(p.role) ? 'Management' : ['Supervisor', 'HarvestOfficer'].includes(p.role) ? 'Supervisors & Harvest Officers' : 'Field team';
-    const order = ['Supervisors & Harvest Officers', 'Management', 'Field team'];
-    const groups = {}; c.people.forEach((p) => (groups[groupOf(p)] = groups[groupOf(p)] || []).push(p));
-    const item = (p) => `<div class="np-item" data-to="${esc(p.userId)}">${avatar(p)}<div class="np-main"><b>${esc(p.name)}</b><div class="small muted">${esc(ROLE(p.role))} · ${esc(p.area || '')}</div></div>${p.phone ? `<button class="icon-btn call" data-call="${esc(p.userId)}" title="Call">📞</button>` : ''}</div>`;
-    const m = modal({ title: 'New message', body: `<input class="form-input" id="np-q" placeholder="Search name or ID">
-      <div id="np-list">${c.groups.length ? `<div class="np-group">Groups</div>${c.groups.map((g) => `<div class="np-item" data-grp="${esc(g.convId)}"><div class="user-avatar grp-ic">👥</div><div class="np-main"><b>${esc(g.name)}</b><div class="small muted">${g.members} people</div></div></div>`).join('')}` : ''}
-      ${order.filter((k) => groups[k]).map((k) => `<div class="np-group">${k}</div>${groups[k].sort((a, b) => a.name.localeCompare(b.name)).map(item).join('')}`).join('')}</div>
-      <p class="small muted" style="margin-top:10px">You can message people in your own area, your supervisor / Harvest Officer and management.</p>`, actions: [{ label: 'Close' }] });
-    const close = () => { m.close(); };
-    $$('[data-to]', m.el).forEach((e) => e.onclick = (ev) => { if (ev.target.closest('[data-call]')) return; close(); App.go('#messages/' + encodeURIComponent(dmId(App.user.userId, e.dataset.to))); });
-    $$('[data-grp]', m.el).forEach((e) => e.onclick = () => { close(); App.go('#messages/' + encodeURIComponent(e.dataset.grp)); });
-    $$('[data-call]', m.el).forEach((b) => b.onclick = () => profile(c.people.find((p) => p.userId === b.dataset.call)));
-    $('#np-q', m.el).oninput = (e) => { const q = e.target.value.toLowerCase(); $$('.np-item', m.el).forEach((x) => x.classList.toggle('hidden', q && !x.textContent.toLowerCase().includes(q))); };
+    const g = convId ? groupFor(convId) : null;
+    const chosen = new Set(g ? g.members.map((m) => m.userId.toLowerCase()).filter((x) => x !== me()) : []);
+    const people = c.people.slice();
+    if (g) g.members.forEach((m) => { if (m.userId.toLowerCase() !== me() && !people.find((p) => p.userId.toLowerCase() === m.userId.toLowerCase())) people.push(m); });
+    const groupOf = (p) => ['Administrator', 'Management'].includes(p.role) ? 'Management' : p.role === 'Supervisor' ? 'Supervisors' : p.role === 'HarvestOfficer' ? 'Harvest Officers' : 'Field team';
+    const order = ['Supervisors', 'Harvest Officers', 'Management', 'Field team'], by = {};
+    people.forEach((p) => (by[groupOf(p)] = by[groupOf(p)] || []).push(p));
+    const item = (p) => { const id = p.userId.toLowerCase(); return `<label class="gp-item"><input type="checkbox" value="${esc(id)}" ${chosen.has(id) ? 'checked' : ''}>
+      <div class="mc-av sm">${p.avatar ? `<img src="${p.avatar}" alt="">` : esc(initials(p.name))}</div><div class="gp-main"><b>${esc(p.name)}</b><div class="small muted">${esc(ROLE(p.role))}${p.area ? ' · ' + esc(p.area) : ''}</div></div><i class="gp-tick">✓</i></label>`; };
+    const m = modal({ title: g ? 'Edit group' : 'New group chat', body: `<div class="form-group"><label class="form-label">Group name</label><input class="form-input" id="gp-name" maxlength="60" placeholder="e.g. Cluster 3 tappers, Sap haulers Tuesday" value="${esc(g ? g.name : '')}"></div>
+      <div class="gp-bar"><input class="form-input" id="gp-q" placeholder="🔍 Search name or role"><span class="gp-count" id="gp-count"></span></div>
+      <div class="gp-chips">${order.filter((k) => by[k]).map((k) => `<button type="button" data-all="${k}">＋ All ${k}</button>`).join('')}</div>
+      <div class="gp-list" id="gp-list">${order.filter((k) => by[k]).map((k) => `<div class="np-group" data-sec="${k}">${k}</div>${by[k].sort((a, b) => a.name.localeCompare(b.name)).map(item).join('')}`).join('')}</div>
+      <p class="small muted" style="margin-top:8px">You can add the people you are allowed to message. ${g ? '' : 'You can add or remove people later.'}</p>`,
+      actions: [{ label: 'Cancel' }, { label: g ? 'Save' : 'Make group', cls: 'btn-primary', onClick: async () => {
+        const name = $('#gp-name', m.el).value.trim(), ids = $$('#gp-list input:checked', m.el).map((x) => x.value);
+        if (!name) { toast('Give the group a name', 'warn'); $('#gp-name', m.el).focus(); return false; }
+        if (!ids.length) { toast('Tick at least one person', 'warn'); return false; }
+        if (!App.online) { toast('Making or changing a group needs a connection', 'warn'); return false; }
+        try {
+          const r = await HarvestAPI.call('saveChatGroup', { groupId: g ? g.groupId : '', name, members: ids }, { timeout: 30000 });
+          const gs = S.contacts.groups || (S.contacts.groups = []); const i = gs.findIndex((x) => x.convId === r.group.convId); if (i >= 0) gs[i] = r.group; else gs.push(r.group);
+          await HarvestDB.setConfig('msgContacts', S.contacts);
+          toast(g ? 'Group saved' : 'Group “' + name + '” is ready', 'success');
+          S.v = ''; App.go('#messages/' + encodeURIComponent(r.group.convId)); poll(true);
+        } catch (e) { toast(e.message, 'error'); return false; }
+      } }] });
+    const count = () => { const n = $$('#gp-list input:checked', m.el).length; $('#gp-count', m.el).textContent = n ? n + ' chosen' : ''; };
+    $$('#gp-list input', m.el).forEach((x) => x.onchange = count); count();
+    $$('[data-all]', m.el).forEach((b) => b.onclick = () => { let el = $(`[data-sec="${b.dataset.all}"]`, m.el).nextElementSibling; while (el && el.classList.contains('gp-item')) { if (!el.classList.contains('hidden')) el.querySelector('input').checked = true; el = el.nextElementSibling; } count(); });
+    $('#gp-q', m.el).oninput = (e) => { const q = e.target.value.toLowerCase(); $$('.gp-item', m.el).forEach((x) => x.classList.toggle('hidden', !!q && !x.textContent.toLowerCase().includes(q))); };
+    if (!g) setTimeout(() => { const n = $('#gp-name', m.el); if (n) n.focus(); }, 50);
+  }
+  function groupInfo(convId) {
+    const g = groupFor(convId); if (!g) return;
+    const people = (S.contacts && S.contacts.people) || [];
+    const mem = g.members.map((x) => Object.assign({}, x, people.find((p) => p.userId.toLowerCase() === x.userId.toLowerCase()) || {})).sort((a, b) => a.name.localeCompare(b.name));
+    const m = modal({ title: '👥 ' + g.name, body: `<div class="small muted" style="margin-bottom:8px">${mem.length} people${g.createdBy ? ' · made by ' + esc((mem.find((x) => x.userId.toLowerCase() === g.createdBy) || { name: g.createdBy }).name) : ''}</div>
+      <div class="gi-list">${mem.map((p) => `<div class="gi-item"><div class="mc-av sm">${p.avatar ? `<img src="${p.avatar}" alt="">` : esc(initials(p.name))}</div><div class="gp-main"><b>${esc(p.name)}${p.userId.toLowerCase() === me() ? ' (you)' : ''}</b><div class="small muted">${esc(ROLE(p.role))}</div></div>
+        ${p.userId.toLowerCase() !== me() ? callBtn(p) : ''}</div>`).join('')}</div>
+      <div class="btn-row" style="margin-top:14px">${g.canManage ? '<button class="btn btn-primary" id="gi-edit">✏️ Add / remove people, rename</button>' : ''}<button class="btn btn-secondary" id="gi-leave">Leave group</button>${g.canManage ? '<button class="btn btn-ghost text-bad" id="gi-del">Delete group</button>' : ''}</div>`, actions: [{ label: 'Close' }] });
+    $$('[data-nophone]', m.el).forEach((b) => b.onclick = () => toast('No mobile number yet', 'info'));
+    const e = $('#gi-edit', m.el); if (e) e.onclick = () => { m.close(); groupEditor(convId); };
+    $('#gi-leave', m.el).onclick = async () => {
+      if (!(await App.confirmBox('Leave group?', 'Leave “' + esc(g.name) + '”? You will stop getting its messages.', 'Leave'))) return;
+      try { await HarvestAPI.call('leaveChatGroup', { groupId: g.groupId }); dropGroup(convId); m.close(); toast('You left the group', 'info'); } catch (er) { toast(er.message, 'error'); }
+    };
+    const d = $('#gi-del', m.el); if (d) d.onclick = async () => {
+      if (!(await App.confirmBox('Delete group?', 'Delete “' + esc(g.name) + '” for everyone in it? The messages will no longer show.', 'Delete', 'btn-danger'))) return;
+      try { await HarvestAPI.call('deleteChatGroup', { groupId: g.groupId }); dropGroup(convId); m.close(); toast('Group deleted', 'info'); } catch (er) { toast(er.message, 'error'); }
+    };
+  }
+  async function dropGroup(convId) {
+    if (S.contacts) { S.contacts.groups = (S.contacts.groups || []).filter((x) => x.convId !== convId); await HarvestDB.setConfig('msgContacts', S.contacts); }
+    S.convs = (S.convs || []).filter((x) => x.convId !== convId); S.v = '';
+    App.go('#messages'); poll(true);
   }
 
   // ---------------------------------------------------------------------------
@@ -363,5 +455,5 @@
     if (d.type === 'PUSH') { S.v = ''; poll(true); }
     if (d.type === 'OPEN' && d.link) App.go(d.link);
   });
-  App.messages = { start, poll, badges, settingsCard, wireSettings, enablePush, disablePush, profile, state: S };
+  App.messages = { start, poll, badges, settingsCard, wireSettings, enablePush, disablePush, profile, groupEditor, state: S };
 })();
