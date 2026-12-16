@@ -111,6 +111,7 @@
       </div>
       <div class="section-row"><h3 class="section-title">Operations</h3><span id="ops-note"></span></div>
       <div class="stat-grid" id="ops-stats"></div>
+      <div id="palm-mini"></div>
       <div id="sap-mini"></div>
       <div class="grid-2">
         <div class="card"><div class="card-header"><h3 class="card-title">🌤️ Current weather</h3></div><div id="wx-box" class="weather-widget"></div></div>
@@ -141,6 +142,7 @@
     $('#dash-sync', root).onclick = async () => { await App.sync({ manual: true }); if (isCurrent()) App.render(); };
     setTimeout(async () => {
       weatherWidget($('#wx-box', root));
+      if (App.palms) App.palms.mini($('#palm-mini', root));
       if (App.sap) App.sap.mini($('#sap-mini', root));
       if (App.online) {
         const res = await cached('statsCache', () => HarvestAPI.call('getDashboardStats', {}));
@@ -711,7 +713,7 @@
       ${App.perms.manage ? `<div class="card"><div class="card-header"><h3 class="card-title">🛠️ Administration</h3></div>
         <div class="tabs"><button class="tab" data-at="users">Users</button><button class="tab" data-at="md">Master data</button><button class="tab" data-at="rules">Validation rules</button><button class="tab" data-at="sources">Data sources</button><button class="tab" data-at="alerts">Notifications</button></div>
         <div id="admin-body" class="loading-inline">${App.online ? 'Loading…' : 'Administration requires a connection.'}</div></div>` : ''}
-      <p class="muted small center">Harvest OMS 2.8.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
+      <p class="muted small center">Harvest OMS 2.9.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
     $$('[data-theme-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setTheme(b.dataset.themePick); $$('[data-theme-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); });
     $$('[data-fx-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setEffects(b.dataset.fxPick); $$('[data-fx-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); if (b.dataset.fxPick !== 'off') HarvestFX.enter(root); });
     const markBg = (k) => $$('.bg-t', root).forEach((x) => x.classList.toggle('on', (x.dataset.bgPick || 'custom') === k));
