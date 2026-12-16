@@ -15,6 +15,13 @@
   // ---------------------------------------------------------------------------
   const num = (name, label, opts) => Object.assign({ name, label, type: 'number', required: true, min: 0, step: 1 }, opts || {});
   const sel = (name, label, source, opts) => Object.assign({ name, label, type: 'select', source, required: true }, opts || {});
+  /** Photos with the Harvest OMS stamp (date, GPS, area, who) drawn in when taken */
+  const photos = (label, opts) => Object.assign({ name: 'photoUrls', label, type: 'photo', multiple: 3, required: true, stamp: true, hint: 'Up to 3 photos. The date, GPS, area and your name are stamped on each photo.' }, opts || {});
+  const farmer = (name, parent) => ({ name, label: 'Farmer Name', type: 'combo', source: 'farmerNames', parentField: parent, required: true, maxlength: 120, placeholder: 'Type or pick the farmer', hint: 'Farmers listed under the field code in Master Data are suggested.' });
+  /** Area: Cluster → Field Code → Farmer Name, plus supervisor */
+  const area = () => [sel('cluster', 'Cluster', 'clusters'), sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'cluster' }), farmer('farmerName', 'fieldCode'), sel('supervisor', 'Supervisor', 'supervisors')];
+  const link = (name, label, kind, list, hint) => ({ name, label, type: 'link', link: kind + '.' + list, parentField: 'fieldCode', required: false, hint });
+  const dt = (name, label) => ({ name, label, type: 'date', required: true, defaultToday: true, maxToday: true });
 
   const FORM_DEFS = {
     operational_palm: {
@@ -37,16 +44,17 @@
         sel('enrollType', 'Enrollment Type', 'enrollmentTypes'), { name: 'name', label: 'Full Name', type: 'text', required: true, maxlength: 120, autocomplete: 'off' },
         { name: 'birthday', label: 'Birthday', type: 'date', required: true, maxToday: true }, sel('fieldCode', 'Field Code', 'fieldCodes'),
         sel('enrollStatus', 'Status', 'enrollmentStatuses'), sel('supervisor', 'Supervisor', 'supervisors'),
-        { name: 'barangay', label: 'Barangay', type: 'text', required: false, maxlength: 80, placeholder: 'Shown on the Tapper ID' },
-        { name: 'dateStarted', label: 'Date Started', type: 'date', required: false, maxToday: true, hint: 'Shown on the Tapper ID. Leave blank to use today.' },
-        { name: 'photoUrl', label: 'Picture / Photo', type: 'photo', required: true },
+        { name: 'barangay', label: 'Barangay', type: 'text', required: false, maxlength: 80, placeholder: 'Shown on the ID card' },
+        sel('assignedArea', 'Assigned Area', 'assignedAreas', { required: false, fallbackText: true, hint: 'Caretakers: shown on the Caretaker ID (e.g. Rented, Owned).' }),
+        { name: 'dateStarted', label: 'Date Started', type: 'date', required: false, maxToday: true, hint: 'Shown on the ID card. Leave blank to use today.' },
+        { name: 'photoUrl', label: 'Picture / Photo', type: 'photo', required: true, hint: 'ID card portrait – no stamp is added to this photo.' },
         { name: 'signatureUrl', label: 'E-Signature', type: 'signature', required: true }
       ]
     },
     weekly_inventory: {
       route: 'weekly-inventory', label: 'Weekly Inventory', icon: '📦', prefix: 'INV', timestamp: true,
       desc: 'Count inventory items in a field. Add one line per item.',
-      fields: [sel('fieldCode', 'Field Code', 'fieldCodes')],
+      fields: [sel('fieldCode', 'Field Code', 'fieldCodes'), photos('Photo of the items')],
       lineLabel: 'Item', lineFields: [
         sel('itemCode', 'Item Code', 'itemCodes'), { name: 'numberMarkings', label: 'Number Markings', type: 'text', required: true, placeholder: 'e.g. 001–025', maxlength: 80 },
         num('quantity', 'Quantity'), sel('invStatus', 'Status', 'inventoryStatuses')
@@ -56,7 +64,7 @@
       route: 'kubo-registration', label: 'Kubo Registration', icon: '🛖', prefix: 'KUB', timestamp: true,
       desc: 'Register a kubo and its nipa requirement.',
       fields: [sel('fieldCode', 'Field Code', 'fieldCodes'), num('nipaQty', 'Nipa Quantity'),
-        { name: 'dateStart', label: 'Date Start', type: 'date', required: true }, { name: 'dateEnd', label: 'Date End', type: 'date', required: true }]
+        { name: 'dateStart', label: 'Date Start', type: 'date', required: true }, { name: 'dateEnd', label: 'Date End', type: 'date', required: true }, photos('Photo of the kubo')]
     },
     incident_report: {
       route: 'incident-report', label: 'Incident Report', icon: '⚠️', prefix: 'INC', timestamp: true,
@@ -67,7 +75,7 @@
         { name: 'whenField', label: 'When', type: 'datetime-local', required: true, defaultNow: true },
         { name: 'whereField', label: 'Where', type: 'text', required: true, maxlength: 300, placeholder: 'Location / landmark' },
         { name: 'how', label: 'How it happened', type: 'textarea', required: true, maxlength: 2000 },
-        { name: 'evidenceUrls', label: 'Evidence photos (up to 5)', type: 'photo', multiple: 5, required: false }
+        { name: 'evidenceUrls', label: 'Evidence photos (up to 5)', type: 'photo', multiple: 5, required: true, stamp: true, hint: 'The date, GPS, area and your name are stamped on each photo.' }
       ]
     },
     nipa_request: {
@@ -77,7 +85,7 @@
         { name: 'reqDate', label: 'Date', type: 'date', required: true, defaultToday: true },
         sel('municipality', 'Municipality', 'municipalities'), sel('cluster', 'Cluster', 'clusters', { parentField: 'municipality' }),
         sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'cluster' }), sel('droppingPoint', 'Dropping Point', 'droppingPoints', { parentField: 'municipality' }),
-        num('quantity', 'Quantity', { min: 1 }), sel('category', 'Category', 'nipaCategories'), sel('supervisor', 'Supervisor', 'supervisors')
+        num('quantity', 'Quantity', { min: 1 }), sel('category', 'Category', 'nipaCategories'), sel('supervisor', 'Supervisor', 'supervisors'), photos('Photo of the kubo / site')
       ]
     },
     material_request: {
@@ -86,7 +94,7 @@
       fields: [
         { name: 'reqDate', label: 'Date', type: 'date', required: true, defaultToday: true },
         sel('requestedBy', 'Requested By', 'requestedBy'), sel('supervisor', 'Supervisor', 'supervisors'),
-        sel('clusterNum', 'Cluster Number', 'clusters'), sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'clusterNum' })
+        sel('clusterNum', 'Cluster Number', 'clusters'), sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'clusterNum' }), photos('Photo')
       ],
       lineLabel: 'Material', lineFields: [sel('itemCode', 'Item Code', 'itemCodes'), num('quantity', 'Quantity', { min: 1 }), sel('purpose', 'Purpose', 'purposes')]
     },
@@ -98,8 +106,54 @@
         sel('requestedBy', 'Requested By', 'requestedBy'), sel('requestCategory', 'Request Category', 'requestCategories'),
         sel('fieldCode', 'Field Code', 'fieldCodes'), num('rentedPalmCount', 'Count of Rented Palm'),
         num('ladderCount', 'Count of Ladder Request', { min: 1 }), num('stepsNeeded', 'Count of Steps Needed'),
-        sel('droppingLocation', 'Dropping Location', 'droppingPoints'), sel('supervisor', 'Supervisor', 'supervisors')
+        sel('droppingLocation', 'Dropping Location', 'droppingPoints'), sel('supervisor', 'Supervisor', 'supervisors'), photos('Photo of the palms / old ladders')
       ]
+    },
+    // ---- Ladder & nipa: delivery → installation → replacement (+ ladder transfer) ----
+    ladder_delivery: {
+      route: 'ladder-delivery', label: 'Ladder Delivery', icon: '🚚', prefix: 'LDV', timestamp: true, group: 'ladder',
+      desc: 'Ladders delivered to a field. Pick the Ladder Request it answers.',
+      fields: area().concat([link('requestTxn', 'Ladder Request', 'ladder', 'requests', 'Open requests of this field. Leave empty if it is not in the list.'), dt('deliveryDate', 'Date Delivery'),
+        sel('bambooType', 'Type of Bamboo', 'bambooTypes'), num('quantity', 'Ladder Quantity', { min: 1 }), photos('Photo of the delivered ladders')])
+    },
+    ladder_installation: {
+      route: 'ladder-installation', label: 'Ladder Installation', icon: '🔧', prefix: 'LIN', timestamp: true, group: 'ladder',
+      desc: 'Ladders installed on the palms. Their age counts from this date.',
+      fields: area().concat([link('deliveryTxn', 'Delivery', 'ladder', 'deliveries', 'Delivered ladders of this field not yet installed.'), dt('installDate', 'Date Install'),
+        num('quantity', 'Ladders Installed', { min: 1 }), photos('Photo of the installed ladders')])
+    },
+    ladder_replacement: {
+      route: 'ladder-replacement', label: 'Ladder Replacement', icon: '♻️', prefix: 'LRP', timestamp: true, group: 'ladder',
+      desc: 'Damaged or disposed ladders replaced with new ones. How long the old ones lasted is worked out automatically.',
+      fields: area().concat([link('batchTxn', 'Ladders being replaced', 'ladder', 'batches', 'Installed ladders of this field.'), sel('reason', 'Reason', 'replacementReasons'),
+        num('quantity', 'Ladders Replaced', { min: 1 }), sel('bambooType', 'Type of Bamboo (new ladders)', 'bambooTypes'), dt('deliveryDate', 'Date Delivered'), dt('installDate', 'Date Installation'),
+        photos('Photo of the damaged / disposed ladders')])
+    },
+    ladder_transfer: {
+      route: 'ladder-transfer', label: 'Ladder Transfer', icon: '↔️', prefix: 'LTR', timestamp: true, group: 'ladder',
+      desc: 'Installed ladders moved to another field. Their age keeps counting.',
+      fields: [sel('cluster', 'From Cluster', 'clusters'), sel('fieldCode', 'From Field Code', 'fieldCodes', { parentField: 'cluster' }), farmer('farmerName', 'fieldCode'),
+        link('batchTxn', 'Ladders being moved', 'ladder', 'batches', 'Installed ladders of the field they come from.'), dt('transferDate', 'Date Transfer'), num('quantity', 'Ladders Moved', { min: 1 }),
+        sel('toCluster', 'To Cluster', 'clusters', { scoped: false }), sel('toFieldCode', 'To Field Code', 'fieldCodes', { parentField: 'toCluster', scoped: false }), Object.assign(farmer('toFarmerName', 'toFieldCode'), { label: 'To Farmer Name' }),
+        sel('supervisor', 'Supervisor', 'supervisors'), photos('Photo of the moved ladders')]
+    },
+    nipa_delivery: {
+      route: 'nipa-delivery', label: 'Nipa Delivery', icon: '🚚', prefix: 'NDV', timestamp: true, group: 'nipa',
+      desc: 'Nipa delivered for a kubo. Pick the Nipa Request it answers.',
+      fields: area().concat([link('requestTxn', 'Nipa Request', 'nipa', 'requests', 'Open requests of this field. Leave empty if it is not in the list.'), dt('deliveryDate', 'Date Delivery'),
+        num('quantity', 'Quantity (nipa)', { min: 1 }), photos('Photo of the delivered nipa')])
+    },
+    nipa_installation: {
+      route: 'nipa-installation', label: 'Nipa Installation', icon: '🔧', prefix: 'NIN', timestamp: true, group: 'nipa',
+      desc: 'Nipa installed on the kubo. Its age counts from this date.',
+      fields: area().concat([link('deliveryTxn', 'Delivery', 'nipa', 'deliveries', 'Delivered nipa of this field not yet installed.'), dt('installDate', 'Date Install'),
+        num('quantity', 'Quantity installed', { min: 1 }), photos('Photo of the kubo')])
+    },
+    nipa_replacement: {
+      route: 'nipa-replacement', label: 'Nipa Replacement', icon: '♻️', prefix: 'NRP', timestamp: true, group: 'nipa',
+      desc: 'Damaged or disposed nipa replaced. How long the old nipa lasted is worked out automatically.',
+      fields: area().concat([link('batchTxn', 'Nipa being replaced', 'nipa', 'batches', 'Installed nipa of this field.'), sel('reason', 'Reason', 'replacementReasons'),
+        num('quantity', 'Quantity replaced', { min: 1 }), dt('deliveryDate', 'Date Delivered'), dt('installDate', 'Date Installation'), photos('Photo of the damaged / disposed nipa')])
     }
   };
   Object.keys(FORM_DEFS).forEach((k) => { FORM_DEFS[k].type = k; });
@@ -117,6 +171,8 @@
     const f = fieldDef(type, name);
     if (value === undefined || value === null || value === '') return '—';
     if (f && f.type === 'select') return App.mdLabel(f.source, value);
+    if (f && f.type === 'link') return App.assets ? App.assets.linkLabel(f.link, value) : value;
+    if (f && f.type === 'photo') return Array.isArray(value) ? value.length + ' photo(s)' : value;
     if (f && (f.type === 'date')) return App.fmtDate(value);
     if (f && f.type === 'datetime-local') return fmtDateTime(value);
     return value;
@@ -125,6 +181,41 @@
   // ---------------------------------------------------------------------------
   // Image helpers
   // ---------------------------------------------------------------------------
+  function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read the photo')); i.src = src; }); }
+  let LOGO = null;
+  /** Draws the Harvest OMS stamp into the photo (cannot be removed later). */
+  async function stampPhoto(dataUrl, info) {
+    const im = await loadImg(dataUrl);
+    if (!LOGO) { try { LOGO = await loadImg('./icons/icon-192.png'); } catch (e) { LOGO = false; } }
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const x = c.getContext('2d'), w = c.width, h = c.height, s = Math.max(0.3, Math.min(w, h) / 900);
+    x.drawImage(im, 0, 0);
+    const pad = 22 * s, lh = 31 * s;
+    const t = info.when, pz = (n) => String(n).padStart(2, '0');
+    const when = t.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) + ' · ' + t.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const g = info.gps;
+    const lines = ['📅 ' + when, '📍 ' + (g ? `${Math.abs(g.lat).toFixed(5)}° ${g.lat >= 0 ? 'N' : 'S'}, ${Math.abs(g.lon).toFixed(5)}° ${g.lon >= 0 ? 'E' : 'W'}  (±${Math.round(g.accuracy || 0)} m)` : 'GPS not available')];
+    if (info.area) lines.push('🏷 ' + info.area);
+    lines.push('👤 ' + info.who);
+    const bh = pad * 2 + 46 * s + lines.length * lh;
+    const gr = x.createLinearGradient(0, h - bh - 60 * s, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.3, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,.82)');
+    x.fillStyle = gr; x.fillRect(0, h - bh - 60 * s, w, bh + 60 * s);
+    const fit = (txt, max) => { let o = txt; while (x.measureText(o).width > max && o.length > 4) o = o.slice(0, -2); return o === txt ? o : o + '…'; };
+    let y = h - bh + pad;
+    if (LOGO) x.drawImage(LOGO, pad, y - 4 * s, 52 * s, 52 * s);
+    x.textBaseline = 'top'; x.fillStyle = '#fff'; x.font = `800 ${26 * s}px Inter, system-ui, sans-serif`;
+    x.fillText(fit('Harvest OMS · ' + info.form, w - pad * 2 - 64 * s), pad + 64 * s, y - 2 * s);
+    x.fillStyle = '#E9C65A'; x.font = `700 ${19 * s}px Inter, system-ui, sans-serif`; x.fillText(fit(info.ref, w - pad * 2 - 64 * s), pad + 64 * s, y + 27 * s);
+    y += 58 * s; x.fillStyle = '#fff'; x.font = `600 ${21 * s}px Inter, system-ui, sans-serif`;
+    lines.forEach((l) => { x.fillText(fit(l, w - pad * 2), pad, y); y += lh; });
+    let cy = pad;
+    const chip = (txt, bg, right) => { let fs = 19 * s; x.font = `700 ${fs}px Inter, system-ui, sans-serif`; while (x.measureText(txt).width + 28 * s > w - pad * 2 && fs > 8) { fs -= 1; x.font = `700 ${fs}px Inter, system-ui, sans-serif`; }
+      const tw = x.measureText(txt).width, cw = tw + 28 * s, ch = fs + 19 * s, cx = right ? w - cw - pad : pad;
+      x.fillStyle = bg; x.beginPath(); if (x.roundRect) x.roundRect(cx, cy, cw, ch, ch / 2); else x.rect(cx, cy, cw, ch); x.fill(); x.fillStyle = '#fff'; x.fillText(txt, cx + 14 * s, cy + 9 * s); cy += ch + 8 * s; };
+    if (info.gallery) chip('⚠ From gallery · photo date ' + info.gallery.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) + ' ' + pz(info.gallery.getHours()) + ':' + pz(info.gallery.getMinutes()), '#C0392B', false);
+    if (info.weather && info.weather.condition) chip(`🌤 ${Math.round(info.weather.temperature)}°C · ${info.weather.condition}`, 'rgba(0,0,0,.45)', false);
+    return c.toDataURL('image/jpeg', 0.8);
+  }
   async function compressImage(file, maxSide, quality) {
     if (!/^image\//.test(file.type)) throw new Error('Please choose an image file');
     const url = URL.createObjectURL(file);
@@ -222,14 +313,22 @@
   // ---------------------------------------------------------------------------
   // Form controller
   // ---------------------------------------------------------------------------
+  let linkOpts = null;   // link dropdown options for the form being drawn (set by renderForm)
   function fieldHtml(f, value, prefix) {
     const id = (prefix || '') + f.name;
     const req = f.required ? ' <span class="required">*</span>' : '';
     let input = '';
     const v = value === undefined || value === null ? '' : value;
-    if (f.type === 'select') {
-      const list = App.mdScoped(f.source);
-      if (!list.length) {
+    if (f.type === 'combo') {
+      input = `<input type="text" class="form-input" name="${id}" value="${esc(v)}" list="dl-${id}" maxlength="${f.maxlength || 120}" placeholder="${esc(f.placeholder || '')}" autocomplete="off" data-combo="${f.source}" ${f.parentField ? `data-cparent="${(prefix || '') + f.parentField}"` : ''}><datalist id="dl-${id}"></datalist>`;
+    } else if (f.type === 'link') {
+      const opts = (linkOpts && linkOpts[f.link]) || [];
+      input = `<select class="form-input" name="${id}" data-link="${f.link}" ${f.parentField ? `data-parent="${(prefix || '') + f.parentField}"` : ''}><option value="">— Not in the list / not linked —</option>${opts.map((o) => `<option value="${esc(o.key)}" data-parent="${esc(o.parent || '')}" data-farmer="${esc(o.farmer || '')}" data-qty="${o.qty || ''}" data-install="${esc(o.installDate || '')}" ${o.key === v ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="form-hint" data-link-info="${id}"></div>`;
+    } else if (f.type === 'select') {
+      const list = f.scoped === false ? App.mdList(f.source) : App.mdScoped(f.source);
+      if (!list.length && f.fallbackText) {
+        input = `<input type="text" class="form-input" name="${id}" value="${esc(v)}" maxlength="60" placeholder="${esc(f.placeholder || 'e.g. Rented')}">`;
+      } else if (!list.length) {
         const scoped = ['fieldCodes', 'clusters', 'municipalities'].includes(f.source) && App.mdList(f.source).length;
         input = `<select class="form-input" name="${id}" disabled><option value="">${scoped ? 'None in your area' : 'No options – download master data'}</option></select>`
           + (scoped ? `<div class="form-hint text-warn">Your account's area (${esc(App.scopeText())}) has no matching ${esc(f.label)} in Master Data. Ask the administrator to check your cluster in Settings → Users.</div>` : '');
@@ -263,7 +362,8 @@
     if (!(App.perms.forms || []).includes(type)) {
       return `<div class="card"><h3>Not available for your role</h3><p class="muted">Your role (${esc(App.roleLabel(App.user.role))}) is not permitted to submit ${esc(def.label)}. This is also enforced by the server.</p></div>`;
     }
-    const state = { attachments: {}, lines: 1, gps: null, weather: null, editRec: editRec || null, sigPads: {} };
+    const state = { attachments: {}, lines: 1, gps: null, weather: null, editRec: editRec || null, sigPads: {}, refNo: editRec ? editRec.refNo : HarvestIds.refNo(def.prefix) };
+    linkOpts = def.fields.some((f) => f.type === 'link') && App.assets ? await App.assets.linkOptions(def) : null;
     const root = document.createElement('div');
     const mdOk = App.state.md && App.state.md.items && Object.keys(App.state.md.items).length;
     const values = editRec ? editRec.data : {};
@@ -339,11 +439,30 @@
           if (!show && o.selected) s.value = '';
         });
         const grp = s.closest('.form-group');
+        if (s.dataset.link) { const info = $('[data-link-info]', grp); if (info && pv && !visible) info.textContent = 'Nothing open for this field yet – leave it empty.'; else if (info && !s.value) info.textContent = ''; return; }
         let hint = $('.form-hint', grp);
         if (pv && !visible) { if (!hint) { hint = document.createElement('div'); hint.className = 'form-hint'; grp.appendChild(hint); } hint.textContent = 'No options linked to the selected ' + (parentSel ? parentSel.closest('.form-group').querySelector('label').textContent.replace('*', '').trim() : 'parent') + ' in master data.'; }
         else if (hint) hint.remove();
       });
+      // farmer names: suggest the ones listed under the chosen field code
+      $$('input[data-combo]', form).forEach((inp) => {
+        const parentSel = inp.dataset.cparent ? form.querySelector(`[name="${inp.dataset.cparent}"]`) : null;
+        const pv = parentSel ? parentSel.value.toUpperCase() : '';
+        const dl = form.querySelector('#dl-' + inp.name);
+        if (dl) dl.innerHTML = App.mdScoped(inp.dataset.combo).filter((o) => !pv || !o.parent || o.parent.toUpperCase() === pv).map((o) => `<option value="${esc(o.value)}"></option>`).join('');
+      });
     }
+    // a linked delivery / batch fills in what it knows, and a replacement shows how long the old ones lasted
+    function linkInfo(sel) {
+      const o = sel.selectedOptions[0], info = $(`[data-link-info="${sel.name}"]`, form);
+      if (!o || !o.value) { if (info) info.textContent = ''; return; }
+      const fm = form.querySelector('[name="farmerName"]'), q = form.querySelector('[name="quantity"]');
+      if (fm && !fm.value && o.dataset.farmer) fm.value = o.dataset.farmer;
+      if (q && !q.value && o.dataset.qty) q.value = o.dataset.qty;
+      const inst = o.dataset.install, newInst = (form.querySelector('[name="installDate"]') || form.querySelector('[name="transferDate"]') || {}).value;
+      if (info) info.innerHTML = inst ? `Installed ${esc(App.fmtDate(inst))}${newInst && type.endsWith('replacement') ? ` → <b>lasted ${(Math.round((Date.parse(newInst) - Date.parse(inst)) / 86400000 / 30.44 * 10) / 10).toFixed(1)} months</b>` : ''}` : '';
+    }
+    form.addEventListener('change', (e) => { if (e.target.matches('[data-link]')) linkInfo(e.target); if (e.target.name === 'installDate') $$('[data-link]', form).forEach(linkInfo); });
     form.addEventListener('change', (e) => { if (e.target.matches('select')) applyParentFilters(); clearError(e.target); saveDraftSoon(); });
     form.addEventListener('input', (e) => { clearError(e.target); saveDraftSoon(); });
     applyParentFilters();
@@ -362,7 +481,9 @@
       inp.value = '';
       for (const file of files) {
         try {
-          const dataUrl = await compressImage(file, 1280, 0.75);
+          let dataUrl = await compressImage(file, 1280, 0.75);
+          const fdef = def.fields.find((x) => x.name === name);
+          if (fdef && fdef.stamp) dataUrl = await stampPhoto(dataUrl, await stampInfo(file, (state.attachments[name] || []).length + 1));
           const att = { id: HarvestIds.attachmentId(), field: name, kind: 'photo', dataUrl, mimeType: 'image/jpeg', fileName: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', size: dataUrlBytes(dataUrl), uploadStatus: 'Pending', createdAt: new Date().toISOString() };
           if (max === 1) state.attachments[name] = [att];
           else { state.attachments[name] = (state.attachments[name] || []); if (state.attachments[name].length >= max) { toast(`Maximum ${max} photos`, 'warn'); break; } state.attachments[name].push(att); }
@@ -378,6 +499,15 @@
       if (c) state.sigPads[c.dataset.sigClear].clear();
     });
     allFields(def).filter((f) => f.type === 'photo').forEach((f) => renderPhotos(f.name));
+    // what goes on the photo stamp – read from the form at the moment the photo is taken
+    async function stampInfo(file, n) {
+      const val = (nm) => { const el = form.querySelector(`[name="${nm}"]`); if (!el) return ''; if (el.tagName === 'SELECT') { const o = el.selectedOptions[0]; return o && o.value ? o.textContent.trim() : ''; } return el.value.trim(); };
+      if (!state.gps && !editRec) { const p = await App.getPosition(6000); if (p && !p.error) state.gps = p; }
+      const age = Date.now() - (file.lastModified || Date.now());
+      return { form: def.label, ref: state.refNo + ' · photo ' + n, when: new Date(), gps: state.gps, weather: state.weather,
+        area: [val('cluster') || val('clusterNum') || val('municipality'), val('fieldCode'), val('farmerName')].filter(Boolean).join(' · '),
+        who: App.user.name + ' · ' + App.roleLabel(App.user.role), gallery: age > 3 * 60000 ? new Date(file.lastModified) : null };
+    }
 
     // ---- signature ----
     setTimeout(() => {
@@ -525,7 +655,7 @@
         const txnId = editRec ? editRec.txnId : HarvestIds.txnId();
         const validation = await localValidate(type, data, txnId);
         const rec = editRec ? JSON.parse(JSON.stringify(editRec)) : {
-          txnId, refNo: HarvestIds.refNo(def.prefix), formType: type, formLabel: def.label, batchId, lineNo: rows.length > 1 ? i + 1 : null,
+          txnId, refNo: i === 0 ? state.refNo : HarvestIds.refNo(def.prefix), formType: type, formLabel: def.label, batchId, lineNo: rows.length > 1 ? i + 1 : null,
           userId: App.user.userId, userName: App.user.name, createdAt: now, gps: state.gps || null, weather, weatherStatus, weatherTs,
           attempts: 0, serverConfirmed: false, history: [{ ts: now, event: 'Saved on this device', detail: navigator.onLine ? 'online' : 'offline' }]
         };
