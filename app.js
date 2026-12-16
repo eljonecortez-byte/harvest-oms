@@ -365,7 +365,7 @@
   const TITLES = {
     dashboard: 'Dashboard', 'submission-history': 'Submission History', 'sync-center': 'Synchronization Center',
     'supervisor-dashboard': 'Supervisor Dashboard', 'discrepancy-center': 'Discrepancy Center', 'management-dashboard': 'Management Dashboard',
-    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages'
+    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages', 'operational-palms': 'Operational Palm Dashboard'
   };
   function currentRoute() {
     const h = (location.hash || '#dashboard').slice(1);
@@ -506,6 +506,7 @@
     $('#nav-management-dashboard').classList.toggle('hidden', !p.management);
     $('#nav-sap-production').classList.toggle('hidden', !p.sap);
     $('#nav-tapper-insights').classList.toggle('hidden', !p.sap);
+    $('#nav-operational-palms').classList.toggle('hidden', !p.sap);
     $('#nav-sap-billing').classList.toggle('hidden', !p.billing);
     $('#nav-tapper-ids').classList.toggle('hidden', !p.printIds);
     // hide empty section labels
