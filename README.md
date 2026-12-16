@@ -23,6 +23,8 @@ harvest-oms/                ← GitHub repository root (upload everything below)
 ├── sap.js                  Sap Production page: targets, charts, summary, yield ranking
 ├── insights.js             Tapper Insights + Sap Billing pages
 ├── idcard.js               Tapper ID cards: preview, printing, print log, Tapper ID Management (admin)
+├── messages.js             Messages & Calls (chats + group chats you make), tap-to-call, push notifications
+├── palms.js                Operational Palm Dashboard (Palm Definitions Flow, rented palms, balance check)
 ├── service-worker.js       Offline caching + background sync
 ├── manifest.json           PWA install settings
 ├── icons/                  icon-192.png, icon-512.png, icon-maskable-512.png,
