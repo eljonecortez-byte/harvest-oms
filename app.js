@@ -243,7 +243,7 @@
   };
   App.mdScoped = function (cat) {
     const l = App.mdList(cat);
-    if (['tapperNames', 'caretakerNames'].includes(cat)) {
+    if (['tapperNames', 'caretakerNames', 'farmerNames'].includes(cat)) {
       // people are linked to a field (Parent = field code): keep those in the user's fields, plus anyone not yet linked
       const fields = App.mdList('fieldCodes');
       const fItem = (k) => fields.find((f) => f.key.toUpperCase() === String(k).toUpperCase() || f.value.toUpperCase() === String(k).toUpperCase());
@@ -365,7 +365,7 @@
   const TITLES = {
     dashboard: 'Dashboard', 'submission-history': 'Submission History', 'sync-center': 'Synchronization Center',
     'supervisor-dashboard': 'Supervisor Dashboard', 'discrepancy-center': 'Discrepancy Center', 'management-dashboard': 'Management Dashboard',
-    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages', 'operational-palms': 'Operational Palm Dashboard'
+    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages', 'operational-palms': 'Operational Palm Dashboard', 'ladder-monitoring': 'Ladder Monitoring', 'kubo-monitoring': 'Kubo Monitoring'
   };
   function currentRoute() {
     const h = (location.hash || '#dashboard').slice(1);
@@ -507,6 +507,8 @@
     $('#nav-sap-production').classList.toggle('hidden', !p.sap);
     $('#nav-tapper-insights').classList.toggle('hidden', !p.sap);
     $('#nav-operational-palms').classList.toggle('hidden', !p.sap);
+    $('#nav-ladder-monitoring').classList.toggle('hidden', !(p.sap || p.review));
+    $('#nav-kubo-monitoring').classList.toggle('hidden', !(p.sap || p.review));
     $('#nav-sap-billing').classList.toggle('hidden', !p.billing);
     $('#nav-tapper-ids').classList.toggle('hidden', !p.printIds);
     // hide empty section labels
@@ -536,6 +538,7 @@
     if (!location.hash) location.hash = '#dashboard';
     render();
     if (App.messages) App.messages.start();
+    if (App.assets) App.assets.start();
     if (App.online && App.state.session.token) refreshSession().then(() => loadMasterData()).then(() => App.sync({ source: 'startup' }));
   }
   async function backendDialog(fromLogin) {
