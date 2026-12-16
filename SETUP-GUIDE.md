@@ -307,7 +307,7 @@ Your billing summary already has **Sap Payable** and **Total Amount**, so **no p
 
 ---
 
-### E5. Tapper ID cards (SAP SUPPLIER ID)
+### E5. Tapper ID cards (SAP SUPPLIER ID) and Caretaker ID cards
 
 **How IDs are given:** every **Tapper** enrollment gets a permanent ID (e.g. `TP-36`) from the server the moment the record reaches it. The server gives the numbers one at a time under a lock, so two phones can never get the same number – even if both were offline. An ID never changes and is never reused; reprinting never makes a new one. Caretakers do not get a Tapper ID.
 
@@ -325,6 +325,8 @@ Your billing summary already has **Sap Payable** and **Total Amount**, so **no p
 In the print window set **Margins: None**, turn **Headers and footers off** and **Background graphics on**. After printing, the app shows **TAPPER ID PRINTED** and asks whether the cards came out correctly – your answer is saved as *Print Confirmed* or *Print Failed* (a browser cannot know whether the printer really finished).
 
 A card is **never printed without the tapper's e-signature** – such cards are listed with a warning and skipped. Every print is saved in the **Tapper ID Printing Log** sheet (who, date, time, count, status, device); **📜 Printing history** shows it in the app. Prints made while offline are kept on the device and sent when it reconnects.
+
+**Caretaker IDs:** caretakers get their own card (green "Caretaker ID" template, no photo) and their own number series **CT-1, CT-2…** – set its next number in **⚙ ID numbering** too. The card shows **Assigned Area** (e.g. Rented / Owned) from the enrollment form. To make Assigned Area a dropdown instead of a typed box, add rows to Master Data with category `assignedAreas` (e.g. `Rented`, `Owned`). The menu item is now called **ID Management**; use the type filter to show tappers, caretakers or both.
 
 **Barangay and Date Started** come from two new (optional) boxes on the enrollment form; if Date Started is empty, the enrollment date is used. Cluster and Municipality come from Master Data via the field code.
 
@@ -357,6 +359,58 @@ This **keeps the same URL**, so nothing changes on the phones. Don't use "New de
 > Tip: when you upload new app files, also change `CACHE_VERSION` at the top of `service-worker.js` (e.g. `'v2.2.0'` → `'v2.2.1'`). Every phone then refreshes all files at once.
 
 ---
+
+## Part H – Messages, calls and notifications
+
+### H1. Messages and calls (work right away)
+- Menu → **Messages** (or the 💬 at the top right). Tap **＋ New** to start a chat.
+- Who can chat: field staff ↔ their supervisor / Harvest Officer and management; supervisors ↔ everyone in their cluster; Administrators and Management ↔ everyone. Group chats are not ready-made: tap **👥＋ Group**, name it and tick the people to put inside (only people you are allowed to message). The person who made it (or an Administrator) can rename it, add or remove people, or delete it (ⓘ in the chat); anyone can leave. Each row in the list has a green **📞** (calls the number straight away) and a **💬** chat button.
+- Messages written without signal wait on the phone (⏱) and are sent automatically later. ✓ = sent, ✓✓ = read.
+- **Calls:** everyone adds their own number in **Settings → Account → My mobile number** (Admins can also fill it in under Settings → Users). Then the 📞 button in a chat shows **Call, Text (SMS), Viber and WhatsApp**. Call and SMS use the phone's normal dialer – no mobile data needed.
+- While the app is open, new messages arrive within about 10–45 seconds.
+
+### H2. Notifications when the app is closed (free – about 15 minutes, once)
+This uses **Firebase Cloud Messaging** from Google. Use the same Google account that owns the Harvest database sheet.
+
+1. Open **console.firebase.google.com** → **Create a project** → name it `Harvest OMS` → turn **Google Analytics off** → **Create project** → **Continue**.
+2. On the project page click the **web icon `</>`** ("Add app" → Web). Nickname: `Harvest OMS`. Leave "Firebase Hosting" unticked → **Register app**.
+   Firebase shows a code block starting with `const firebaseConfig = {`. **Copy that block.**
+3. In Harvest OMS: **Settings → Administration → Notifications** → paste it into box **1. Firebase web app config**.
+4. Back in Firebase: click the **⚙ gear → Project settings → Cloud Messaging** tab.
+   - Under **Firebase Cloud Messaging API (V1)** it should say **Enabled**. If not: click the **⋮** next to it → *Manage API in Google Cloud Console* → **Enable**.
+   - Scroll to **Web configuration → Web Push certificates → Generate key pair**. Copy the long key (starts with `B…`) → paste into box **2. Web Push certificate key pair**.
+5. **Project settings → Service accounts** tab → **Generate new private key** → **Generate key**. A `.json` file downloads.
+   Open it with **Notepad**, select everything (Ctrl + A), copy → paste into box **3. Service account key**. Then **delete the downloaded file** – it is a password.
+6. Click **Save**. The box at the top turns green: *Push notifications are set up*.
+7. On **every phone**: Settings → **🔔 Notifications → Turn on notifications → Allow**. Tap **Send me a test** – a notification should arrive in a few seconds.
+   - **iPhone:** first Share → **Add to Home Screen**, open Harvest OMS from the Home Screen icon, then turn notifications on (iOS 16.4 or newer).
+   - **Xiaomi / Oppo / Vivo / Realme:** Settings → Battery → Chrome (or Harvest OMS) → **No restrictions** and allow **Autostart**, otherwise alerts can be late.
+
+What gets a notification: new chat messages (everyone); new **discrepancies** and new **Nipa / Material / Ladder requests** (the supervisors and Harvest Officers of that field).
+
+### H3. SMS for urgent alerts (optional, paid)
+Only new **discrepancies** are sent by SMS – to the supervisors / Harvest Officers of that field who saved a mobile number. Chat messages are never sent by SMS.
+1. Sign up at **semaphore.co**, load credits (about ₱0.50 per text), and copy your **API key** from the Account page.
+2. Optional: request a **sender name** (e.g. `HARVEST`) in Semaphore; until it is approved leave the sender box empty.
+3. Settings → Administration → **Notifications** → paste the API key, set **SMS alerts: On**, **Save**, then **Send me a test SMS** (your own number must be saved in Settings → Account).
+
+## Part I – Operational Palm Dashboard (rented palms and the Palm Definitions Flow)
+
+Menu → **Operational Palms** (also a card on the Dashboard). Every rented palm is in exactly one of 7 categories:
+
+**Rented = Available + Pre-Operational + Operational + Active + Inactive + Rest + Unavailable**
+
+**I1. Set the rented palms per field (once).** Administrator, Management or Harvest Officer: Operational Palms → **✏️ Rented palms**. Type the number of leased palms for each field and the date it starts → Save. Tip: "use" copies the total the tappers report now, or the number from the latest Ladder Request. When a lease changes, type the new number with the date it starts – older weeks keep the old number. (The numbers are kept in the sheet **RentedPalms**, one row per change.)
+
+**I2. How the week is added up.** Each tapper + category keeps its latest Operational Palm report. A field's week = the sum of all its tappers. A tapper who left (Resigned, Transferred, AWOL …) stops counting, so the next tapper or lead tapper must report those palms.
+
+**I3. Moves.** Only the change per category is reported, so the app works out the moves along the arrows of the flow (e.g. Pre-Operational −5 and Operational +5 → 5 palms moved Pre-Operational → Operational). When several categories change in the same week, the moves shown are the best match along the arrows.
+
+**I4. What gets flagged** (the report is still saved; it shows in the Discrepancy Center):
+- **Palm Total vs Rented** – after the report, the field no longer adds up to its rented palms (e.g. 5 missing). When a later report makes the field add up again, the flag closes by itself.
+- **Palm Moved Outside the Flow** – a tapper's palms skipped a step, e.g. Rest straight to Operational (the flow goes Rest → Inactive → Available → Pre-Operational → Operational).
+
+Note: the older validation rules (any change from the last report is flagged) still run. If they flag too many normal moves now, relax them in Settings → Administration → Validation rules.
 
 ## Troubleshooting
 
