@@ -803,3 +803,4 @@ body[data-theme="night"] #am-tbl th:last-child, body[data-theme="night"] #am-tbl
 .pf-clmiss { white-space: normal !important; min-width: 220px; max-width: 380px; } .pf-clact { white-space: nowrap; } .pf-clact .btn { margin-left: 4px; }
 .pf-ft { display: inline-block; font: 700 .64rem var(--font); padding: 1px 6px; border-radius: 8px; background: #E3EEFA; color: #1E4E8C; vertical-align: 1px; } .pf-ft.farm { background: #E8F1DC; color: #3F6E1E; }
 .pf-ftype { min-width: 120px; padding: 4px 8px; min-height: 0; } .pr-list li { margin: 6px 0; line-height: 1.4; }
+.disc-cmp { margin-top: 5px; padding: 5px 7px; border-radius: 8px; background: var(--cream-2); font-size: .74rem; line-height: 1.45; } .disc-cmp.bad { background: var(--red-soft); color: #8A2318; }
