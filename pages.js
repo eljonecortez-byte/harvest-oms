@@ -529,12 +529,19 @@
       $('#disc-list', root).innerHTML = items.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Reference no.</th><th>Transaction ID</th><th>Submitted by</th><th>Field</th><th>Report type</th><th>Previous</th><th>New</th><th>Difference</th><th>Date & time</th><th>Reason for flagging</th><th>Supervisor remarks</th><th>Status</th></tr></thead><tbody>${items.map((x) => `<tr class="clickable" data-disc="${esc(x.discrepancyId)}">
         <td class="mono small">${esc(x.discrepancyId)}</td><td class="mono tiny">${esc(x.txnId)}</td><td>${esc(x.userName || x.userId)}</td><td>${esc(x.fieldCode || '—')}</td><td>${esc(formLabel(x.formType))}</td>
         <td>${esc(x.prevValue)}</td><td>${esc(x.newValue)}</td><td class="${Number(x.difference) < 0 ? 'text-err' : Number(x.difference) > 0 ? 'text-ok' : ''}">${x.difference !== '' && Number(x.difference) > 0 ? '+' : ''}${esc(x.difference)}</td>
-        <td class="nowrap">${fmtDateTime(x.detectedAt)}</td><td class="small"><b>${esc(x.category)}</b><br>${esc(x.flagReason)}</td><td class="small">${esc(x.supervisorRemarks || '—')}</td><td>${badge(x.resolutionStatus)}</td></tr>`).join('')}</tbody></table></div>` : (d ? '<p class="muted">No discrepancies for these filters.</p>' : '');
+        <td class="nowrap">${fmtDateTime(x.detectedAt)}</td><td class="small"><b>${esc(x.category)}</b><br>${esc(x.flagReason)}${cmpLine(x)}</td><td class="small">${esc(x.supervisorRemarks || '—')}</td><td>${badge(x.resolutionStatus)}</td></tr>`).join('')}</tbody></table></div>` : (d ? '<p class="muted">No discrepancies for these filters.</p>' : '');
       $$('[data-disc]', root).forEach((tr) => tr.onclick = () => discModal(items.find((x) => x.discrepancyId === tr.dataset.disc)));
       App.refreshBadges();
     }, 0);
     return root;
   };
+  /** Operational Palm flags: which report was compared with which (tapper · category · week). */
+  function rep(r) { return r ? `<b>${esc(r.tapper || '—')}</b> · ${esc(r.category || '—')}${r.weekNo ? ' · Week ' + esc(r.weekNo) : ''} · <span class="mono">${esc(r.refNo)}</span>` : '<span class="muted">not found</span>'; }
+  function cmpLine(x) {
+    if (!x.thisReport || !x.prevReport) return '';
+    const same = x.thisReport.tapper.toUpperCase() === x.prevReport.tapper.toUpperCase() && x.thisReport.category === x.prevReport.category;
+    return `<div class="disc-cmp ${same ? '' : 'bad'}">This: ${rep(x.thisReport)}<br>Compared with: ${rep(x.prevReport)}${same ? '' : '<br><b>⚠ Different tapper / category – please send this to support</b>'}</div>`;
+  }
   function discModal(x) {
     const canResolve = App.perms.review;
     modal({
@@ -545,7 +552,7 @@
         <tr><th>Report</th><td>${esc(formLabel(x.formType))} • <span class="mono small">${esc(x.txnId)}</span></td></tr>
         <tr><th>Submitted by</th><td>${esc(x.userName || x.userId)}</td></tr><tr><th>Field</th><td>${esc(x.fieldCode || '—')}</td></tr>
         <tr><th>Field checked</th><td>${esc(F().labelFor(x.formType, x.fieldName))}</td></tr>
-        <tr><th>Previous → New</th><td>${esc(x.prevValue)} → <b>${esc(x.newValue)}</b> (difference ${esc(x.difference)})${x.prevTxnId ? `<div class="muted small">compared with ${esc(x.prevTxnId)}</div>` : ''}</td></tr>
+        <tr><th>Previous → New</th><td>${esc(x.prevValue)} → <b>${esc(x.newValue)}</b> (difference ${esc(x.difference)})${x.prevTxnId && !x.prevReport ? `<div class="muted small">compared with ${esc(x.prevTxnId)}</div>` : ''}${cmpLine(x)}</td></tr>
         <tr><th>Detected</th><td>${fmtDateTime(x.detectedAt)} by ${esc(x.detectedBy)}</td></tr>
         ${x.resolvedBy ? `<tr><th>Last decision</th><td>${esc(x.resolvedBy)} • ${fmtDateTime(x.resolvedAt)}<div>${esc(x.supervisorRemarks)}</div></td></tr>` : ''}</table>
         ${canResolve ? `<h4 class="mt">Investigation / decision</h4>
@@ -713,7 +720,7 @@
       ${App.perms.manage ? `<div class="card"><div class="card-header"><h3 class="card-title">🛠️ Administration</h3></div>
         <div class="tabs"><button class="tab" data-at="users">Users</button><button class="tab" data-at="md">Master data</button><button class="tab" data-at="rules">Validation rules</button><button class="tab" data-at="sources">Data sources</button><button class="tab" data-at="alerts">Notifications</button></div>
         <div id="admin-body" class="loading-inline">${App.online ? 'Loading…' : 'Administration requires a connection.'}</div></div>` : ''}
-      <p class="muted small center">Harvest OMS 3.2.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
+      <p class="muted small center">Harvest OMS 3.2.2 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
     $$('[data-theme-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setTheme(b.dataset.themePick); $$('[data-theme-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); });
     $$('[data-fx-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setEffects(b.dataset.fxPick); $$('[data-fx-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); if (b.dataset.fxPick !== 'off') HarvestFX.enter(root); });
     const markBg = (k) => $$('.bg-t', root).forEach((x) => x.classList.toggle('on', (x.dataset.bgPick || 'custom') === k));
