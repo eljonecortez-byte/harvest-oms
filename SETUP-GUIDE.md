@@ -402,7 +402,17 @@ Menu → **Operational Palms** (also a card on the Dashboard). Every rented palm
 
 **I1. Set the rented palms per field (once).** Administrator, Management or Harvest Officer: Operational Palms → **✏️ Rented palms**. Type the number of leased palms for each field and the date it starts → Save. Tip: "use" copies the total the tappers report now, or the number from the latest Ladder Request. When a lease changes, type the new number with the date it starts – older weeks keep the old number. (The numbers are kept in the sheet **RentedPalms**, one row per change.)
 
-**I2. How the week is added up.** Each tapper + category keeps its latest Operational Palm report. A field's week = the sum of all its tappers. A tapper who left (Resigned, Transferred, AWOL …) stops counting, so the next tapper or lead tapper must report those palms.
+**I2. How the week is added up.** A week shows **only the reports filed for that week** – nothing is carried over from earlier weeks, because every week counts the same palms again. If a tapper sends two reports for the same category in one week, the newer one counts. The Operational Palm form has a **Week** dropdown: this week is chosen for you; pick an earlier week (up to 8 back) for a late report.
+
+**I2b. Who has reported.** The card "📋 Week N – who has reported" shows how many fields are complete and which tappers are missing. Expected tappers = the tappers listed under the field in Master Data (tapperNames, parent = field code) plus anyone who reported there in the last 8 weeks and has not left. A field is only checked against its rented palms once every expected tapper has reported.
+
+**I2c. By cluster and reminders.** Under the card, **By cluster** shows each cluster's supervisor, fields complete, tappers reported and who is still missing. **Open** filters the dashboard to that cluster. Administrators, Management and Harvest Officers can tap **🔔 Remind**: the cluster's supervisor gets a message (with a notification) listing the missing fields and tappers, and the row shows when it was last reminded. A cluster's supervisor = an active user with role Supervisor whose area includes that cluster (Settings → Users).
+
+**I2d. Field type and palm rules.** Operational Palms → **✏️ Fields: type & rented palms** → Type per field (kept in Master Data, category **fieldTypes**, key = field code, value = Rented or Farm; not set = Rented).
+- **Rented:** palms in the categories that need a ladder (Available, Pre-Operational, Operational, Active, Inactive) can only go up when ladders were installed in that field since the last report (1 ladder per palm). Record the Ladder Installation first.
+- **Farm** (dwarf coconut): no ladder needed.
+- **Both:** palms move one stage at a time along the Palm Definitions Flow – new palms start in Available → Pre-Operational → Operational. A category can only go up if palms left the stage before it.
+- The phone stops a report that breaks a rule and says why. Supervisors and Administrators can still submit it – it is then flagged in the Discrepancy Center (Ladder Not Installed / Palm Moved Outside the Flow). The server checks the same rules for every report.
 
 **I3. Moves.** Only the change per category is reported, so the app works out the moves along the arrows of the flow (e.g. Pre-Operational −5 and Operational +5 → 5 palms moved Pre-Operational → Operational). When several categories change in the same week, the moves shown are the best match along the arrows.
 
@@ -411,6 +421,20 @@ Menu → **Operational Palms** (also a card on the Dashboard). Every rented palm
 - **Palm Moved Outside the Flow** – a tapper's palms skipped a step, e.g. Rest straight to Operational (the flow goes Rest → Inactive → Available → Pre-Operational → Operational).
 
 Note: the older validation rules (any change from the last report is flagged) still run. If they flag too many normal moves now, relax them in Settings → Administration → Validation rules.
+
+## Part J – Ladder & Kubo Monitoring, farmer names and stamped photos
+
+**J1. New forms** (menu → Deliveries & installs): Ladder Delivery, Ladder Installation, Ladder Replacement, Ladder Transfer, Nipa Delivery, Nipa Installation, Nipa Replacement. Each asks the Area as **Cluster → Field Code → Farmer Name**, the supervisor and photos. Pick the request / delivery / ladders it belongs to in the "link" dropdown; if it is not in the list, leave it empty – the app then matches it to the oldest open one of the same field.
+
+**J2. Farmer names.** Add them in Master Data (Settings → Administration → Master data, or the MasterData sheet): category **farmerNames**, key = the farmer's name, **parent = field code**. The form suggests the farmers of the chosen field, and a name can also be typed.
+
+**J3. Monitoring pages** (menu → Monitoring → Ladder Monitoring / Kubo Monitoring). One row per delivery batch with request, delivery and installation dates, damaged / disposed, transfers, age from installation to today and the status.
+- Ladders: **Good** below the minimum age, **Due** between minimum and maximum, **Overdue** after the maximum. Set per bamboo on the Ladder Monitoring page (defaults: Patong 8–12 months, Kawayan 5–8, Tiring 5–8). Bamboo types are in Master Data category **bambooTypes**.
+- Kubo: shows the age only until you set the replacement age and switch the reminder on (Kubo Monitoring page).
+
+**J4. Daily reminders.** Once: Ladder Monitoring → **🔔 Turn on the daily reminders** (Administrator), or in the Apps Script editor run **installAssetAgeTrigger**. Every morning the supervisor and Harvest Officer of the field get a notification when a batch turns Due and again when it turns Overdue.
+
+**J5. Stamped photos.** Every form except Operational Palm asks for photos (up to 3; Incident Report up to 5). The phone draws the date and time, GPS, area and the person's name into the photo when it is taken – offline too. A photo picked from the gallery that is older than a few minutes gets a red "From gallery" label with the photo's own date. The Enrollment ID portrait has no stamp because it is printed on the ID card.
 
 ## Troubleshooting
 
