@@ -7,7 +7,7 @@
  */
 importScripts('./db.js');
 
-const CACHE_VERSION = 'v3.2.0';
+const CACHE_VERSION = 'v3.2.2';
 const STATIC_CACHE = 'harvest-static-' + CACHE_VERSION;
 const RUNTIME_CACHE = 'harvest-runtime-' + CACHE_VERSION;
 const WEATHER_TTL = 30 * 60 * 1000;
