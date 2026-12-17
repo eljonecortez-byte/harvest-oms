@@ -26,8 +26,9 @@
   const FORM_DEFS = {
     operational_palm: {
       route: 'operational-palm', label: 'Operational Palm', icon: '🌴', prefix: 'OPR', timestamp: true, weekly: true,
-      desc: 'Weekly report per tapper per category. The week number is set from the date automatically.',
+      desc: 'Weekly report per tapper per category. This week is chosen for you – pick an earlier week only for a late report.',
       fields: [
+        { name: 'weekOf', label: 'Week', type: 'weekpick', required: true, weeksBack: 8, hint: 'This week is chosen for you. Pick an earlier week only for a report that was not submitted on time.' },
         sel('category', 'Category', 'categories'), sel('fieldCode', 'Field Code', 'fieldCodes'),
         sel('tapperName', 'Tapper Name', 'tapperNames', { parentField: 'fieldCode' }),
         sel('tapperStatus', 'Tapper Status', 'tapperStatuses', { hint: 'Choose Resigned / Transferred / AWOL when the tapper has left – their palms stop counting from this report.' }),
@@ -164,6 +165,14 @@
     const first = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
     return 1 + Math.round(((t - first) / 86400000 - 3 + ((first.getUTCDay() + 6) % 7)) / 7);
   }
+  const ymdL = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+  function weekLabel(monYmd) {
+    const m = new Date(monYmd + 'T12:00:00'), su = new Date(m); su.setDate(m.getDate() + 6);
+    const f = (x) => x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return `Week ${isoWeek(monYmd + 'T12:00:00')} · ${f(m)} – ${f(su)}${m.getFullYear() !== new Date().getFullYear() ? ', ' + m.getFullYear() : ''}`;
+  }
+  function weekChoices(back) { const out = [], m = mondayOf(new Date()); for (let i = 0; i <= back; i++) { const x = new Date(m); x.setDate(m.getDate() - 7 * i); out.push(ymdL(x)); } return out; }
   function allFields(def) { return def.fields.concat(def.lineFields || []); }
   function fieldDef(type, name) { const d = FORM_DEFS[type]; return d ? allFields(d).find((f) => f.name === name) : null; }
   function labelFor(type, name) { if (name === 'weekNo') return 'Week No.'; const f = fieldDef(type, name); return f ? f.label : name; }
@@ -171,6 +180,7 @@
     const f = fieldDef(type, name);
     if (value === undefined || value === null || value === '') return '—';
     if (f && f.type === 'select') return App.mdLabel(f.source, value);
+    if (f && f.type === 'weekpick') return weekLabel(String(value).slice(0, 10));
     if (f && f.type === 'link') return App.assets ? App.assets.linkLabel(f.link, value) : value;
     if (f && f.type === 'photo') return Array.isArray(value) ? value.length + ' photo(s)' : value;
     if (f && (f.type === 'date')) return App.fmtDate(value);
@@ -319,7 +329,10 @@
     const req = f.required ? ' <span class="required">*</span>' : '';
     let input = '';
     const v = value === undefined || value === null ? '' : value;
-    if (f.type === 'combo') {
+    if (f.type === 'weekpick') {
+      const cur = ymdL(mondayOf(new Date())), list = weekChoices(f.weeksBack || 8), val = v && list.includes(String(v).slice(0, 10)) ? String(v).slice(0, 10) : cur;
+      input = `<select class="form-input" name="${id}" data-weekpick>${list.map((w) => `<option value="${w}" ${w === val ? 'selected' : ''}>${esc(weekLabel(w))}${w === cur ? ' (this week)' : ' – late report'}</option>`).join('')}</select><div class="form-hint text-warn ${val === cur ? 'hidden' : ''}" data-late>⚠ Late report – it will count in the week you picked, not this week.</div>`;
+    } else if (f.type === 'combo') {
       input = `<input type="text" class="form-input" name="${id}" value="${esc(v)}" list="dl-${id}" maxlength="${f.maxlength || 120}" placeholder="${esc(f.placeholder || '')}" autocomplete="off" data-combo="${f.source}" ${f.parentField ? `data-cparent="${(prefix || '') + f.parentField}"` : ''}><datalist id="dl-${id}"></datalist>`;
     } else if (f.type === 'link') {
       const opts = (linkOpts && linkOpts[f.link]) || [];
@@ -387,7 +400,7 @@
           <div><h2>${esc(def.label)}${editRec ? ' <span class="badge badge-blue">Editing ' + esc(editRec.refNo) + '</span>' : ''}</h2><p class="muted">${esc(def.desc)}</p></div>
         </div>
         <div class="form-meta">
-          ${def.weekly ? `<div class="meta-chip">📅 <span>Week</span> <b>${isoWeek(editRec ? editRec.createdAt : new Date().toISOString())}</b></div>` : ''}
+          ${def.weekly ? `<div class="meta-chip">📅 <span>Week</span> <b id="week-chip">${editRec && editRec.data.weekNo ? editRec.data.weekNo : isoWeek(new Date().toISOString())}</b></div>` : ''}
           ${def.timestamp ? `<div class="meta-chip">🕒 <span>Timestamp:</span> <b id="live-ts">${editRec ? fmtDateTime(editRec.createdAt) + ' (original)' : 'recorded automatically on submit'}</b></div>` : ''}
           <div class="meta-chip" id="gps-chip">📍 <span>Locating…</span></div>
           <div class="meta-chip" id="wx-chip">🌤️ <span>${App.online ? 'Weather after GPS fix' : 'Offline – weather will be retrieved later'}</span></div>
@@ -462,6 +475,9 @@
       const inst = o.dataset.install, newInst = (form.querySelector('[name="installDate"]') || form.querySelector('[name="transferDate"]') || {}).value;
       if (info) info.innerHTML = inst ? `Installed ${esc(App.fmtDate(inst))}${newInst && type.endsWith('replacement') ? ` → <b>lasted ${(Math.round((Date.parse(newInst) - Date.parse(inst)) / 86400000 / 30.44 * 10) / 10).toFixed(1)} months</b>` : ''}` : '';
     }
+    form.addEventListener('change', (e) => {
+      if (e.target.matches('[data-weekpick]')) { const cur = ymdL(mondayOf(new Date())); const late = $('[data-late]', e.target.closest('.form-group')); if (late) late.classList.toggle('hidden', e.target.value === cur); const ch = $('#week-chip', root); if (ch) ch.textContent = isoWeek(e.target.value + 'T12:00:00'); }
+    });
     form.addEventListener('change', (e) => { if (e.target.matches('[data-link]')) linkInfo(e.target); if (e.target.name === 'installDate') $$('[data-link]', form).forEach(linkInfo); });
     form.addEventListener('change', (e) => { if (e.target.matches('select')) applyParentFilters(); clearError(e.target); saveDraftSoon(); });
     form.addEventListener('input', (e) => { clearError(e.target); saveDraftSoon(); });
@@ -667,7 +683,7 @@
           rec.history.push({ ts: now, event: 'Edited on device before sync', detail: Object.keys(changes).join(', ') || 'attachments' });
           rec.attempts = 0; rec.lastError = null;
         }
-        if (type === 'operational_palm') data.weekNo = isoWeek(rec.createdAt);
+        if (type === 'operational_palm') data.weekNo = isoWeek(data.weekOf ? data.weekOf + 'T12:00:00' : rec.createdAt);
         rec.data = data;
         rec.validation = validation;
         rec.syncStatus = S.PENDING;
@@ -696,6 +712,7 @@
       const html = `
         <div class="review">
           ${def.timestamp || true ? `<p class="muted small">Submission time: <b>${fmtDateTime(r0.createdAt)}</b>${editRec ? ' (original time kept)' : ''}</p>` : ''}
+          ${type === 'operational_palm' && r0.data.weekOf && r0.data.weekOf !== ymdL(mondayOf(new Date())) ? `<div class="banner banner-warn">⚠ <b>Late report for ${esc(weekLabel(r0.data.weekOf))}</b> – it will count in that week.</div>` : ''}
           ${rowsHtml}
           ${photos ? `<div class="review-photos">${photos}</div>` : ''}
           <table class="kv"><tr><th>GPS</th><td>${r0.gps ? `${r0.gps.lat}, ${r0.gps.lon} (±${r0.gps.accuracy || '?'} m)` : 'Not available'}</td></tr>
