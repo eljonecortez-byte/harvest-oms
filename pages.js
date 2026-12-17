@@ -94,7 +94,7 @@
     const local = (await HarvestDB.all('submissions')).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     const statsC = await HarvestDB.getConfig('statsCache');
     const hour = new Date().getHours();
-    const greet = hour < 12 ? 'Maganda Kapa sa Umaga' : hour < 18 ? 'Maganda Kapa sa Hapon' : 'Maganda kapa sa Gabi';
+    const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const root = el(`
       <section class="hero card">
         <div class="hero-who">${App.avatarHtml(u, 'avatar-hero')}<div><h2>${greet}, ${esc(u.name.split(' ')[0])}</h2>
@@ -125,7 +125,7 @@
       $('#ops-note', root).innerHTML = res ? staleNote(res) : '';
       $('#ops-stats', root).innerHTML = [
         stat('Registered tappers', d ? d.personnel.tappers : '—', { icon: '🧑‍🌾', sub: d ? `${d.personnel.caretakers} caretakers` : '' }),
-        stat('Operational palms', d ? d.palms.operational : '—', { icon: '🌴', sub: d ? `${d.palms.fieldsReported} field(s) reporting` : '' }),
+        stat('Operational palms', d ? d.palms.operational : '—', { icon: '🌴', sub: d ? `${d.palms.week ? 'Week ' + d.palms.week + ' · ' : ''}${d.palms.fieldsReported} field(s) reported` : '' }),
         stat('Active palms', d ? d.palms.active : '—', { icon: '💧', tone: 'green' }),
         stat('Available palms', d ? d.palms.available : '—', { icon: '🟢', sub: d ? `${n(d.palms.unavailable)} unavailable` : '' })
       ].join('');
@@ -713,7 +713,7 @@
       ${App.perms.manage ? `<div class="card"><div class="card-header"><h3 class="card-title">🛠️ Administration</h3></div>
         <div class="tabs"><button class="tab" data-at="users">Users</button><button class="tab" data-at="md">Master data</button><button class="tab" data-at="rules">Validation rules</button><button class="tab" data-at="sources">Data sources</button><button class="tab" data-at="alerts">Notifications</button></div>
         <div id="admin-body" class="loading-inline">${App.online ? 'Loading…' : 'Administration requires a connection.'}</div></div>` : ''}
-      <p class="muted small center">Harvest OMS 3.0.1 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
+      <p class="muted small center">Harvest OMS 3.2.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
     $$('[data-theme-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setTheme(b.dataset.themePick); $$('[data-theme-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); });
     $$('[data-fx-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setEffects(b.dataset.fxPick); $$('[data-fx-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); if (b.dataset.fxPick !== 'off') HarvestFX.enter(root); });
     const markBg = (k) => $$('.bg-t', root).forEach((x) => x.classList.toggle('on', (x.dataset.bgPick || 'custom') === k));
