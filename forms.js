@@ -47,7 +47,7 @@
         sel('enrollStatus', 'Status', 'enrollmentStatuses'), sel('supervisor', 'Supervisor', 'supervisors'),
         { name: 'barangay', label: 'Barangay', type: 'text', required: false, maxlength: 80, placeholder: 'Shown on the ID card' },
         sel('assignedArea', 'Assigned Area', 'assignedAreas', { required: false, fallbackText: true, hint: 'Caretakers: shown on the Caretaker ID (e.g. Rented, Owned).' }),
-        { name: 'dateStarted', label: 'Date Started', type: 'date', required: false, maxToday: true, hint: 'Shown on the ID card. Leave blank to use today.' },
+        { name: 'dateStarted', label: 'Date Started', type: 'date', required: false, maxFutureDays: 365, hint: 'Shown on the ID card. Can be a future date when the ID is made before the start. Leave blank to use today.' },
         { name: 'photoUrl', label: 'Picture / Photo', type: 'photo', required: true, hint: 'ID card portrait – no stamp is added to this photo.' },
         { name: 'signatureUrl', label: 'E-Signature', type: 'signature', required: true }
       ]
@@ -365,7 +365,8 @@
       input = `<div class="sig-wrap"><canvas class="sig-pad" data-sig="${id}" aria-label="Signature pad"></canvas>
         <div class="sig-actions"><span class="muted small">Sign inside the box with your finger</span><button type="button" class="btn btn-ghost btn-sm" data-sig-clear="${id}">Clear</button></div></div>`;
     } else {
-      const max = f.maxToday ? ` max="${App.todayLocal()}"` : '';
+      const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      const max = f.maxToday ? ` max="${App.todayLocal()}"` : f.maxFutureDays ? ` max="${plusDays(f.maxFutureDays)}"` : '';
       input = `<input type="${f.type}" class="form-input" name="${id}" value="${esc(v)}"${max} ${f.maxlength ? `maxlength="${f.maxlength}"` : ''} placeholder="${esc(f.placeholder || '')}" ${f.autocomplete ? `autocomplete="${f.autocomplete}"` : ''}>`;
     }
     const wide = ['textarea', 'photo', 'signature'].includes(f.type) ? ' span-2' : '';
@@ -631,6 +632,7 @@
       if (f.type === 'date') {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || isNaN(Date.parse(value))) return 'Enter a valid date';
         if (f.maxToday && value > App.todayLocal()) return 'Date cannot be in the future';
+        if (f.maxFutureDays) { const lim = new Date(); lim.setDate(lim.getDate() + f.maxFutureDays); if (new Date(value + 'T00:00:00') > lim) return `Date can be at most ${f.maxFutureDays} days ahead`; }
       }
       if (f.type === 'select' && App.mdList(f.source).length && !App.mdList(f.source).some((o) => o.key === value)) return 'Selection is not in the current master data list';
       return null;
