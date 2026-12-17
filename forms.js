@@ -377,6 +377,7 @@
     }
     const state = { attachments: {}, lines: 1, gps: null, weather: null, editRec: editRec || null, sigPads: {}, refNo: editRec ? editRec.refNo : HarvestIds.refNo(def.prefix) };
     linkOpts = def.fields.some((f) => f.type === 'link') && App.assets ? await App.assets.linkOptions(def) : null;
+    const ladders = type === 'operational_palm' && App.assets ? await App.assets.ladderInfo() : null;
     const root = document.createElement('div');
     const mdOk = App.state.md && App.state.md.items && Object.keys(App.state.md.items).length;
     const values = editRec ? editRec.data : {};
@@ -696,9 +697,20 @@
     }
 
     // ---- review & save ----
-    async function review(mode) {
+    async function review(mode, override) {
       const { ok, head, lines } = validateAll();
       if (!ok) return;
+      if (type === 'operational_palm' && !override) {
+        const probs = await palmRules(head);
+        if (probs.length) {
+          probs.forEach((p) => p.field && setError(p.field, p.short));
+          const canOverride = App.perms.review;
+          modal({ title: '⛔ This report breaks the palm rules', body: `<ul class="pr-list">${probs.map((p) => `<li>${p.msg}</li>`).join('')}</ul>
+            <p class="muted small">${canOverride ? 'Fix the numbers, or submit anyway – it will be flagged in the Discrepancy Center.' : 'Fix the numbers. If they are right, ask your supervisor to record the missing ladders or earlier stages first.'}</p>`,
+            actions: canOverride ? [{ label: 'Fix the numbers', cls: 'btn-primary' }, { label: 'Submit anyway (flagged)', cls: 'btn-ghost', onClick: () => { setTimeout(() => review(mode, true), 50); } }] : [{ label: 'OK, I will fix it', cls: 'btn-primary' }] });
+          return;
+        }
+      }
       App.loading(true, 'Preparing review…');
       let built;
       try { built = await buildRecords(head, lines); } finally { App.loading(false); }
@@ -758,6 +770,62 @@
       }
     }
 
+    // ---- Operational Palm rules: palms move one stage at a time; rented fields need ladders installed first ----
+    const COLS = { available: 'availablePalm', preop: 'preOpPalm', op: 'operationalPalm', active: 'activePalm', inactive: 'inactivePalm', rest: 'restPalm', unavail: 'unavailablePalm' };
+    const NAMES = { available: 'Available', preop: 'Pre-Operational', op: 'Operational', active: 'Active', inactive: 'Inactive', rest: 'Rest', unavail: 'Unavailable' };
+    const fieldTypeOf = (fc) => { const it = App.mdList('fieldTypes').find((x) => x.key.toUpperCase() === String(fc || '').toUpperCase()); return it && /farm|dwarf|own/i.test(it.value) ? 'Farm' : 'Rented'; };
+    const ladderPalms = (v) => ['available', 'preop', 'op', 'active', 'inactive'].reduce((s, k) => s + (Number(v[k]) || 0), 0);
+    function fieldLadders(fc, after) { if (!ladders) return null; const F = String(fc || '').toUpperCase(); return ladders.batches.filter((b) => b.field === F && b.installDate && (!after || b.installDate > after)).reduce((s, b) => s + b.qty, 0); }
+    async function palmRules(head) {
+      const out = [], cur = {}; Object.keys(COLS).forEach((k) => { cur[k] = Number(head[COLS[k]]) || 0; });
+      if (App.forms && App.forms.isLeft && App.forms.isLeft(head.tapperStatus)) return out;
+      const key = head.fieldCode + '|' + String(head.tapperName || '').toUpperCase() + '|' + head.category;
+      const base = App.state.baseline && App.state.baseline.baselines && App.state.baseline.baselines.operational_palm ? App.state.baseline.baselines.operational_palm[key] : null;
+      const thisWeek = head.weekOf || '';
+      let prev = base && (!base.weekOf || String(base.weekOf).slice(0, 10) < thisWeek) ? { data: base, date: String(base.weekOf || base._ts || '').slice(0, 10) } : null;
+      const local = (await HarvestDB.byIndex('submissions', 'formType', 'operational_palm')).filter((r) => r.txnId !== (editRec && editRec.txnId) &&
+        (r.data.fieldCode + '|' + String(r.data.tapperName || '').toUpperCase() + '|' + r.data.category) === key && (!thisWeek || String(r.data.weekOf || '').slice(0, 10) < thisWeek))
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+      if (local && (!prev || local.createdAt > (base._ts || ''))) prev = { data: local.data, date: String(local.data.weekOf || local.createdAt).slice(0, 10) };
+      const ft = fieldTypeOf(head.fieldCode);
+      if (prev) {
+        const pv = {}; Object.keys(COLS).forEach((k) => { pv[k] = Number(prev.data[COLS[k]]) || 0; });
+        const fl = flows(pv, cur);
+        fl.jumps.forEach((j) => out.push({ field: COLS[j.to], short: 'Skips a stage', msg: `<b>${j.n} palm(s) from ${NAMES[j.from]} to ${NAMES[j.to]}</b> skip a stage. The flow goes ${j.path.map((k) => NAMES[k]).join(' → ')}.` }));
+        Object.keys(fl.extraBy).filter((k) => k !== 'available').forEach((k) => out.push({ field: COLS[k], short: 'Must come from the stage before', msg: `<b>${NAMES[k]} went up by ${fl.extraBy[k]}</b> but no palm left ${PREV[k].map((x) => NAMES[x]).join(' or ')}. New palms start in <b>Available</b> → Pre-Operational → Operational.` }));
+        if (ft === 'Rented' && ladders) {
+          const up = ladderPalms(cur) - ladderPalms(pv), inst = fieldLadders(head.fieldCode, prev.date);
+          if (up > inst) out.push({ field: 'operationalPalm', short: 'No ladder installed', msg: `<b>${head.fieldCode} is a rented field.</b> Palms that need a ladder (Available, Pre-Operational, Operational, Active, Inactive) went up by <b>${up}</b>, but ${inst ? 'only ' + inst : 'no'} ladder(s) were installed there since the last report. Record the <b>Ladder Installation</b> first.` });
+        }
+      } else if (ft === 'Rented' && ladders) {
+        const inUse = fieldLadders(head.fieldCode);
+        if (inUse > 0 && ladderPalms(cur) > inUse) out.push({ field: 'operationalPalm', short: 'More than the ladders installed', msg: `<b>${head.fieldCode} is a rented field with ${inUse} ladder(s) installed</b>, but ${ladderPalms(cur)} palms are in categories that need a ladder. Record the Ladder Installation first.` });
+      }
+      return out;
+    }
+    const EDGES = [['available', 'preop'], ['preop', 'op'], ['preop', 'active'], ['active', 'op'], ['op', 'active'], ['op', 'inactive'], ['inactive', 'rest'], ['rest', 'inactive'], ['inactive', 'available'], ['rest', 'unavail'], ['unavail', 'available']];
+    const PREV = {}; EDGES.forEach(([a, b]) => { (PREV[b] = PREV[b] || []).push(a); });
+    function flows(prev, cur) {
+      const nodes = Object.keys(COLS), adj = {}; nodes.forEach((n) => { adj[n] = []; }); EDGES.forEach(([a, b]) => adj[a].push(b));
+      const path = (s, t) => { const pr = { [s]: null }, q = [s]; while (q.length) { const n = q.shift(); if (n === t) break; adj[n].forEach((m) => { if (!(m in pr)) { pr[m] = n; q.push(m); } }); } if (!(t in pr)) return null; const p = [t]; let x = t; while (pr[x] !== null) { x = pr[x]; p.unshift(x); } return p; };
+      const sup = {}, dem = {}; nodes.forEach((k) => { const d = cur[k] - prev[k]; if (d < 0) sup[k] = -d; else if (d > 0) dem[k] = d; });
+      const pairs = []; Object.keys(sup).forEach((a) => Object.keys(dem).forEach((b) => { const p = path(a, b); if (p) pairs.push({ a, b, p }); }));
+      pairs.sort((x, y) => x.p.length - y.p.length);
+      const jumps = [];
+      pairs.forEach((pp) => { const n = Math.min(sup[pp.a] || 0, dem[pp.b] || 0); if (!n) return; sup[pp.a] -= n; dem[pp.b] -= n; if (pp.p.length > 2) jumps.push({ from: pp.a, to: pp.b, n, path: pp.p }); });
+      const extraBy = {}; Object.keys(dem).forEach((k) => { if (dem[k]) extraBy[k] = dem[k]; });
+      return { jumps, extraBy };
+    }
+    // show the field type and ladders under the field code
+    function fieldTypeHint() {
+      const sel = form.querySelector('[name="fieldCode"]'); if (!sel || type !== 'operational_palm') return;
+      const grp = sel.closest('.form-group'); let h = $('.ft-hint', grp); if (!h) { h = document.createElement('div'); h.className = 'form-hint ft-hint'; grp.appendChild(h); }
+      if (!sel.value) { h.textContent = ''; return; }
+      const ft = fieldTypeOf(sel.value), n = fieldLadders(sel.value);
+      h.innerHTML = ft === 'Farm' ? '🌴 <b>Farm field</b> (dwarf coconut) – no ladder needed.' : `🪜 <b>Rented field</b> – palms that need a ladder can only go up when ladders are installed${n !== null ? ` (${n} installed)` : ''}.`;
+    }
+    form.addEventListener('change', (e) => { if (e.target.name === 'fieldCode') fieldTypeHint(); });
+    setTimeout(fieldTypeHint, 0);
     form.addEventListener('submit', (e) => { e.preventDefault(); review('submit'); });
     $('#btn-offline', root).onclick = () => review('offline');
     $('#btn-clear', root).onclick = async () => {
@@ -783,6 +851,7 @@
 
   App.forms = {
     DEFS: FORM_DEFS, labelFor, displayValue, localValidate, fieldDef,
+    isLeft(st) { const it = App.mdList('tapperStatuses').find((x) => x.key === st); return it ? /left|separated|inactive/i.test(it.parent || '') : /resign|transfer|terminat|awol|left|quit/i.test(st || ''); },
     routeMap() { const m = {}; Object.values(FORM_DEFS).forEach((d) => { m[d.route] = d.type; }); return m; },
     titleFor(route) { const d = Object.values(FORM_DEFS).find((x) => x.route === route); return d ? d.label : null; }
   };
