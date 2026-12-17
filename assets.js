@@ -212,5 +212,13 @@
 
   App.routes['ladder-monitoring'] = page('ladder');
   App.routes['kubo-monitoring'] = page('nipa');
-  App.assets = { refreshOpen, linkOptions, linkLabel, start() { HarvestDB.getConfig(OPEN_KEY, null).then((x) => { labelCache = x || {}; }); refreshOpen().then((x) => { if (x) labelCache = x; }); } };
+  /** Ladders of a field for the Operational Palm checks: batches in use (server, cached) + installations still on this phone. */
+  async function ladderInfo() {
+    const data = (await refreshOpen(4000)) || (await openData());
+    const batches = ((data.ladder || {}).batches || []).map((b) => ({ field: String(b.parent || '').toUpperCase(), installDate: b.installDate, qty: Number(b.qty) || 0 }));
+    const local = (await HarvestDB.byIndex('submissions', 'formType', 'ladder_installation')).filter((r) => !r.serverConfirmed);
+    local.forEach((r) => batches.push({ field: String(r.data.fieldCode || '').toUpperCase(), installDate: r.data.installDate, qty: Number(r.data.quantity) || 0, local: true }));
+    return { known: !!(data.ladder), batches };
+  }
+  App.assets = { refreshOpen, linkOptions, linkLabel, ladderInfo, start() { HarvestDB.getConfig(OPEN_KEY, null).then((x) => { labelCache = x || {}; }); refreshOpen().then((x) => { if (x) labelCache = x; }); } };
 })();
