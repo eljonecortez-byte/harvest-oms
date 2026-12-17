@@ -94,7 +94,7 @@
     const local = (await HarvestDB.all('submissions')).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     const statsC = await HarvestDB.getConfig('statsCache');
     const hour = new Date().getHours();
-    const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const greet = hour < 12 ? 'Maganda Kapa sa Umaga' : hour < 18 ? 'Maganda Kapa sa Hapon' : 'Maganda kapa sa Gabi';
     const root = el(`
       <section class="hero card">
         <div class="hero-who">${App.avatarHtml(u, 'avatar-hero')}<div><h2>${greet}, ${esc(u.name.split(' ')[0])}</h2>
