@@ -307,6 +307,8 @@
         rules.forEach((r) => {
           const cur = Number(data[r.fieldName]);
           if (isNaN(cur)) return;
+          // the 7 palm counts are checked by the palm rules before submit (stages + ladders) – a normal move is not a discrepancy
+          if (type === 'operational_palm' && ['availablePalm', 'preOpPalm', 'operationalPalm', 'activePalm', 'inactivePalm', 'restPalm', 'unavailablePalm'].includes(r.fieldName) && r.ruleType !== 'max') return;
           if (r.ruleType === 'max') { if (cur > r.threshold) push({ category: r.category, fieldName: r.fieldName, newValue: cur, prevValue: r.threshold, difference: cur - r.threshold, reason: `${labelFor(type, r.fieldName)} exceeds maximum ${r.threshold}` }); return; }
           if (prev[r.fieldName] === undefined) return;
           const p = Number(prev[r.fieldName]) || 0;
