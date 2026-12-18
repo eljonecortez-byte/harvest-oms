@@ -99,6 +99,30 @@
       ],
       lineLabel: 'Material', lineFields: [sel('itemCode', 'Item Code', 'itemCodes'), num('quantity', 'Quantity', { min: 1 }), sel('purpose', 'Purpose', 'purposes')]
     },
+    // ---- Materials: received (confirms a release) · damage · transfer ----
+    material_received: {
+      route: 'material-received', label: 'Material Received', icon: '📥', prefix: 'MRC', timestamp: true, group: 'materials',
+      desc: 'Confirm materials that arrived. Pick the approved request – count what arrived and how many are damaged.',
+      fields: [sel('cluster', 'Cluster', 'clusters', { required: false }), sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'cluster' }),
+        Object.assign(link('requestTxn', 'Material Request', 'materials', 'releases', 'Approved requests of this field waiting to be received.'), { required: true }),
+        sel('itemCode', 'Item Code', 'itemCodes'), dt('receivedDate', 'Date Received'), num('receivedQty', 'Quantity Received'), num('damagedQty', 'Damaged on Arrival', { required: false }),
+        sel('supervisor', 'Supervisor', 'supervisors'), { name: 'remarks', label: 'Remarks', type: 'textarea', required: false, maxlength: 500 }, photos('Photo of the received materials')]
+    },
+    material_damage: {
+      route: 'material-damage', label: 'Material Damage Report', icon: '💥', prefix: 'MDM', timestamp: true, group: 'materials',
+      desc: 'Materials in a field that are broken, worn out, lost or stolen. They are taken off the expected weekly count.',
+      fields: [sel('cluster', 'Cluster', 'clusters'), sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'cluster' }), sel('itemCode', 'Item Code', 'itemCodes'),
+        dt('damageDate', 'Date'), num('quantity', 'Quantity', { min: 1 }), sel('reason', 'Reason', 'damageReasons'), sel('supervisor', 'Supervisor', 'supervisors'),
+        { name: 'remarks', label: 'Remarks', type: 'textarea', required: false, maxlength: 500 }, photos('Photo of the damaged materials')]
+    },
+    material_transfer: {
+      route: 'material-transfer', label: 'Material Transfer', icon: '🔀', prefix: 'MTR', timestamp: true, group: 'materials',
+      desc: 'Materials moved from one field to another. The expected count goes down in one field and up in the other.',
+      fields: [sel('cluster', 'From Cluster', 'clusters'), sel('fieldCode', 'From Field Code', 'fieldCodes', { parentField: 'cluster' }),
+        sel('toCluster', 'To Cluster', 'clusters', { scoped: false }), sel('toFieldCode', 'To Field Code', 'fieldCodes', { parentField: 'toCluster', scoped: false }),
+        sel('itemCode', 'Item Code', 'itemCodes'), dt('transferDate', 'Date Transfer'), num('quantity', 'Quantity', { min: 1 }), sel('supervisor', 'Supervisor', 'supervisors'),
+        { name: 'remarks', label: 'Remarks', type: 'textarea', required: false, maxlength: 500 }, photos('Photo of the moved materials')]
+    },
     ladder_request: {
       route: 'ladder-request', label: 'Ladder Request', icon: '🪜', prefix: 'LAD',
       desc: 'Request ladders for rented palms.',
@@ -338,7 +362,7 @@
       input = `<input type="text" class="form-input" name="${id}" value="${esc(v)}" list="dl-${id}" maxlength="${f.maxlength || 120}" placeholder="${esc(f.placeholder || '')}" autocomplete="off" data-combo="${f.source}" ${f.parentField ? `data-cparent="${(prefix || '') + f.parentField}"` : ''}><datalist id="dl-${id}"></datalist>`;
     } else if (f.type === 'link') {
       const opts = (linkOpts && linkOpts[f.link]) || [];
-      input = `<select class="form-input" name="${id}" data-link="${f.link}" ${f.parentField ? `data-parent="${(prefix || '') + f.parentField}"` : ''}><option value="">— Not in the list / not linked —</option>${opts.map((o) => `<option value="${esc(o.key)}" data-parent="${esc(o.parent || '')}" data-farmer="${esc(o.farmer || '')}" data-qty="${o.qty || ''}" data-install="${esc(o.installDate || '')}" ${o.key === v ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="form-hint" data-link-info="${id}"></div>`;
+      input = `<select class="form-input" name="${id}" data-link="${f.link}" ${f.parentField ? `data-parent="${(prefix || '') + f.parentField}"` : ''}><option value="">— Not in the list / not linked —</option>${opts.map((o) => `<option value="${esc(o.key)}" data-parent="${esc(o.parent || '')}" data-farmer="${esc(o.farmer || '')}" data-qty="${o.qty === 0 ? 0 : o.qty || ''}" data-item="${esc(o.item || '')}" data-install="${esc(o.installDate || '')}" ${o.key === v ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="form-hint" data-link-info="${id}"></div>`;
     } else if (f.type === 'select') {
       const list = f.scoped === false ? App.mdList(f.source) : App.mdScoped(f.source);
       if (!list.length && f.fallbackText) {
@@ -383,7 +407,10 @@
     const ladders = type === 'operational_palm' && App.assets ? await App.assets.ladderInfo() : null;
     const root = document.createElement('div');
     const mdOk = App.state.md && App.state.md.items && Object.keys(App.state.md.items).length;
-    const values = editRec ? editRec.data : {};
+    // a page can open a form filled in (e.g. "Confirm received" on Material Releasing)
+    const pre = !editRec && App.state.prefill && App.state.prefill.type === type ? App.state.prefill.values : null;
+    if (App.state.prefill && !editRec) App.state.prefill = null;
+    const values = editRec ? editRec.data : (pre || {});
     if (editRec) {
       const atts = await HarvestDB.byIndex('attachments', 'txnId', editRec.txnId);
       atts.forEach((a) => { (state.attachments[a.field] = state.attachments[a.field] || []).push(a); });
@@ -473,8 +500,9 @@
     function linkInfo(sel) {
       const o = sel.selectedOptions[0], info = $(`[data-link-info="${sel.name}"]`, form);
       if (!o || !o.value) { if (info) info.textContent = ''; return; }
-      const fm = form.querySelector('[name="farmerName"]'), q = form.querySelector('[name="quantity"]');
+      const fm = form.querySelector('[name="farmerName"]'), q = form.querySelector('[name="quantity"]') || form.querySelector('[name="receivedQty"]'), it = form.querySelector('[name="itemCode"]');
       if (fm && !fm.value && o.dataset.farmer) fm.value = o.dataset.farmer;
+      if (it && o.dataset.item) it.value = o.dataset.item;
       if (q && !q.value && o.dataset.qty) q.value = o.dataset.qty;
       const inst = o.dataset.install, newInst = (form.querySelector('[name="installDate"]') || form.querySelector('[name="transferDate"]') || {}).value;
       if (info) info.innerHTML = inst ? `Installed ${esc(App.fmtDate(inst))}${newInst && type.endsWith('replacement') ? ` → <b>lasted ${(Math.round((Date.parse(newInst) - Date.parse(inst)) / 86400000 / 30.44 * 10) / 10).toFixed(1)} months</b>` : ''}` : '';
@@ -486,6 +514,7 @@
     form.addEventListener('change', (e) => { if (e.target.matches('select')) applyParentFilters(); clearError(e.target); saveDraftSoon(); });
     form.addEventListener('input', (e) => { clearError(e.target); saveDraftSoon(); });
     applyParentFilters();
+    if (pre) $$('[data-link]', form).forEach((x) => { if (x.value) { const it = form.querySelector('[name="itemCode"]'), keep = it && it.value; linkInfo(x); if (keep) it.value = keep; } });
 
     // ---- photos ----
     function renderPhotos(name) {
@@ -587,7 +616,7 @@
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => HarvestDB.put('drafts', { key: type, values: collect(), savedAt: new Date().toISOString() }), 700);
     }
-    if (!editRec) {
+    if (!editRec && !pre) {
       const draft = await HarvestDB.get('drafts', type);
       if (draft && draft.values && Object.values(draft.values.head || {}).some((x) => x)) {
         const slot = $('#draft-slot', root);
