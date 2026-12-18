@@ -264,7 +264,8 @@
     const actions = [{ label: 'Close' }];
     const isOwner = String(r.userId).toLowerCase() === App.user.userId.toLowerCase();
     if (App.perms.review || (isOwner && r.status === 'Needs Review')) actions.unshift({ label: '✎ Correct a value', cls: 'btn-ghost', onClick: () => { correctionModal(r, type, onChange); } });
-    if (App.perms.review) decisionsFor(type).slice().reverse().forEach(([d, cls]) => actions.unshift({ label: d, cls, onClick: () => decisionModal(r, type, d, onChange) }));
+    if (type === 'material_request') actions.unshift({ label: '🧰 Open Material Validation', cls: 'btn-primary', onClick: () => { App.go('#material-validation'); } });
+    else if (App.perms.review) decisionsFor(type).slice().reverse().forEach(([d, cls]) => actions.unshift({ label: d, cls, onClick: () => decisionModal(r, type, d, onChange) }));
     if (type === 'enrollment' && /tapper|caretaker/i.test(String(r.enrollType || '')) && App.idcard) actions.unshift({ label: '🪪 View ID' + (r.tapperId ? ' ' + r.tapperId : ''), cls: 'btn-secondary', onClick: () => { App.idcard.view(r.txnId, { preferServer: true }); return false; } });
     modal({ title: `${formIcon(type)} ${formLabel(type)}`, body: html, wide: true, actions });
   }
@@ -720,7 +721,7 @@
       ${App.perms.manage ? `<div class="card"><div class="card-header"><h3 class="card-title">🛠️ Administration</h3></div>
         <div class="tabs"><button class="tab" data-at="users">Users</button><button class="tab" data-at="md">Master data</button><button class="tab" data-at="rules">Validation rules</button><button class="tab" data-at="sources">Data sources</button><button class="tab" data-at="alerts">Notifications</button></div>
         <div id="admin-body" class="loading-inline">${App.online ? 'Loading…' : 'Administration requires a connection.'}</div></div>` : ''}
-      <p class="muted small center">Harvest OMS 3.2.3 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
+      <p class="muted small center">Harvest OMS 3.3.0 • ${navigator.serviceWorker && navigator.serviceWorker.controller ? 'Offline mode ready' : 'Offline cache installing…'}</p>`);
     $$('[data-theme-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setTheme(b.dataset.themePick); $$('[data-theme-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); });
     $$('[data-fx-pick]', root).forEach((b) => b.onclick = () => { HarvestFX.setEffects(b.dataset.fxPick); $$('[data-fx-pick]', root).forEach((x) => x.classList.toggle('on', x === b)); if (b.dataset.fxPick !== 'off') HarvestFX.enter(root); });
     const markBg = (k) => $$('.bg-t', root).forEach((x) => x.classList.toggle('on', (x.dataset.bgPick || 'custom') === k));
@@ -864,7 +865,8 @@
     Supervisor: { text: 'Oversees a cluster: reviews enrollments and requests, investigates discrepancies, sees sap and billing for the cluster.', area: ['clusters'], need: 'clusters' },
     FieldPersonnel: { text: 'Submits all field forms for their cluster or fields and sees only their own reports.', area: ['clusters', 'fields'], sup: true },
     Tapper: { text: 'Submits Operational Palm and Incident reports for their field.', area: ['fields'], sup: true },
-    Caretaker: { text: 'Submits Operational Palm, Weekly Inventory and Incident reports for their field.', area: ['fields'], sup: true }
+    Caretaker: { text: 'Submits Operational Palm, Weekly Inventory and Incident reports for their field.', area: ['fields'], sup: true },
+    InventoryCustodian: { text: 'Validates Material Requests (approve, edit the quantity or reject), sets delivery dates and allocations, and checks the Weekly Inventory. Sees all areas unless an area is ticked.', area: ['all', 'munis', 'clusters'] }
   };
   /** Area check: cluster → field codes → tappers / caretakers, from live Master Data */
   async function checkArea(userId) {
