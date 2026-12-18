@@ -365,7 +365,8 @@
   const TITLES = {
     dashboard: 'Dashboard', 'submission-history': 'Submission History', 'sync-center': 'Synchronization Center',
     'supervisor-dashboard': 'Supervisor Dashboard', 'discrepancy-center': 'Discrepancy Center', 'management-dashboard': 'Management Dashboard',
-    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages', 'operational-palms': 'Operational Palm Dashboard', 'ladder-monitoring': 'Ladder Monitoring', 'kubo-monitoring': 'Kubo Monitoring'
+    settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages', 'operational-palms': 'Operational Palm Dashboard', 'ladder-monitoring': 'Ladder Monitoring', 'kubo-monitoring': 'Kubo Monitoring',
+    'material-validation': 'Material Validation', 'material-releasing': 'Material Releasing', 'inventory-check': 'Weekly Inventory Check', 'material-history': 'Material History'
   };
   function currentRoute() {
     const h = (location.hash || '#dashboard').slice(1);
@@ -509,6 +510,10 @@
     $('#nav-operational-palms').classList.toggle('hidden', !p.sap);
     $('#nav-ladder-monitoring').classList.toggle('hidden', !(p.sap || p.review));
     $('#nav-kubo-monitoring').classList.toggle('hidden', !(p.sap || p.review));
+    const matView = p.inventory || p.review || p.management;
+    $('#nav-material-validation').classList.toggle('hidden', !matView);
+    $('#nav-material-releasing').classList.toggle('hidden', !(matView || (p.forms || []).includes('material_received')));
+    $('#nav-inventory-check').classList.toggle('hidden', !matView);
     $('#nav-sap-billing').classList.toggle('hidden', !p.billing);
     $('#nav-tapper-ids').classList.toggle('hidden', !p.printIds);
     // hide empty section labels
@@ -518,7 +523,7 @@
       lbl.classList.toggle('hidden', !any);
     });
   }
-  function roleLabel(r) { return { FieldPersonnel: 'Field Personnel', HarvestOfficer: 'Harvest Officer' }[r] || r; }
+  function roleLabel(r) { return { FieldPersonnel: 'Field Personnel', HarvestOfficer: 'Harvest Officer', InventoryCustodian: 'Inventory Custodian' }[r] || r; }
   App.roleLabel = roleLabel;
 
   // ===========================================================================
