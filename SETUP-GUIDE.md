@@ -436,6 +436,26 @@ Note: the older validation rules (any change from the last report is flagged) st
 
 **J5. Stamped photos.** Every form except Operational Palm asks for photos (up to 3; Incident Report up to 5). The phone draws the date and time, GPS, area and the person's name into the photo when it is taken – offline too. A photo picked from the gallery that is older than a few minutes gets a red "From gallery" label with the photo's own date. The Enrollment ID portrait has no stamp because it is printed on the ID card.
 
+## Part K – Materials: validation, releasing and the weekly inventory check (v3.3.0)
+
+**Flow:** Material Request (supervisor) → **Material Validation** (Inventory Custodian) → **Material Releasing** (delivery date) → **Material Received** (supervisor confirms) → **Weekly Inventory Check**.
+
+K1. **New role – Inventory Custodian.** Settings → Users → Register user → Role *Inventory Custodian*. Leave the area empty to cover all areas (or tick municipalities / clusters). Only the custodian (and Administrators) can approve, edit the quantity of, or reject a Material Request – supervisors no longer approve them in the review queue.
+
+K2. **Allocations.** Material Validation → *Allocations* tab. Choose a field code + item and the allocation (the most that field should hold). Tick "all fields of the selected cluster filter" to set a whole cluster at once. Saved in the sheet **MaterialAllocations** (the latest row wins; an empty number removes it).
+
+K3. **Validation.** Each waiting request shows the allocation, what is in the field now (last weekly count + received − damaged ± transfers), approved but not yet received, the total after this request, and the last request. Chips: 🆕 New · 🔁 Repeat · ⛔ Over allocation. A request over the allocation is flagged as a repeat request when an earlier one exists. Approving over the allocation, changing the quantity, or rejecting needs a remark. "Use N (fits allocation)" fills the quantity that fits.
+
+K4. **Releasing.** Set the delivery date on each approved card. After the date the card moves to *Delivered – waiting receipt* and counts the days (red after 3 days). The supervisor taps **Confirm received**, which opens the *Material Received* form filled in. A short delivery, an over delivery or damaged-on-arrival items are flagged in the Discrepancy Center; the request becomes *Received* or *Partially Received*.
+
+K5. **Two more small forms:** *Material Damage Report* (broken, worn out, lost, stolen – reasons in Master Data category **damageReasons**) and *Material Transfer* (field → field).
+
+K6. **Weekly Inventory** stays the same form. When it is submitted, each usable line (not Damaged / Missing / For Repair…) is checked: **expected = last count + received (less damaged on arrival) + moved in − damaged − moved out**. A mismatch is flagged as *Inventory Count Mismatch*; when another line of the same item in the same week brings the total right, the earlier flag closes itself. *Weekly Inventory Check* shows every field + item of a week: Matches / Missing / Extra / Not counted / First count, with an Excel export.
+
+K7. **History.** 🕘 on any row opens the full story of that item in that field – requests, approvals, delivery dates, receipts, damage, transfers and weekly counts.
+
+New sheets (created automatically on first use, or by running `setupSystem()`): **MaterialReceived, MaterialDamage, MaterialTransfers, MaterialAllocations**; new columns on **MaterialRequests** (approvedQty, validatedBy, validatedAt, validationRemarks, deliveryDate, deliverySetBy, receivedQty, receivedAt).
+
 ## Troubleshooting
 
 | What you see | What to do |
