@@ -456,6 +456,12 @@ K7. **History.** 🕘 on any row opens the full story of that item in that field
 
 New sheets (created automatically on first use, or by running `setupSystem()`): **MaterialReceived, MaterialDamage, MaterialTransfers, MaterialAllocations**; new columns on **MaterialRequests** (approvedQty, validatedBy, validatedAt, validationRemarks, deliveryDate, deliverySetBy, receivedQty, receivedAt).
 
+K8. **↩️ Damage Return (v3.4.0).** When damaged materials go back to the warehouse, the supervisor files *Damage Return*: cluster, field, the damage report it closes (dropdown), item, quantity, date, photo. Returning more than was reported damaged is flagged *Return Exceeds Damaged*. Saved in the sheet **MaterialReturns**.
+
+K9. **📊 Material Inventory (v3.4.0).** Materials → Material Inventory. Filters: municipality, cluster, field code, supervisor, material type, period (From – To) and the Weekly Inventory week for "In the area".
+- **Withdrawn** = approved quantity with a delivery date in the period (released by the custodian). **Received** = Material Received. **In the area** = usable count of the latest Weekly Inventory up to the chosen week. **Damaged** = Damage Reports + damaged on arrival. **Returned** = Damage Returns. **Not yet returned** = all damage so far not returned.
+- **Most damaged – by area** and **By area** switch between municipality, cluster, field code and supervisor (the supervisor whose assigned clusters / fields cover the field in Users). Damage rate = damaged ÷ received: red 7%+, yellow 4–7%, green under 4%. Tap a row to drill down; tap a field to see its items and open their history. Excel export has every view.
+
 ## Troubleshooting
 
 | What you see | What to do |
