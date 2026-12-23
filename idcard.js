@@ -34,13 +34,40 @@
   .idc-name { position:absolute; left:61.4mm; top:66.6mm; width:37.1mm; text-align:center; font-size:2.6mm; letter-spacing:.05mm; white-space:nowrap; overflow:hidden; }
   .idc-line { position:absolute; left:61.4mm; top:70mm; width:37.1mm; border-top:.3mm solid #111; }
   .idc-sigl { position:absolute; left:61.4mm; top:70.6mm; width:37.1mm; text-align:center; font-weight:700; font-size:2.5mm; }
+  /* Caretaker ID – measured from the "Caretaker ID" template; photo in the space above the signature */
+  .idc.ct .idc-photo { left:60.4mm; top:12.6mm; width:37.6mm; height:39.2mm; }
+  .idc.ct .idc-head { height:6.4mm; background:#36A24B; font-size:5.1mm; letter-spacing:.05mm; }
+  .idc.ct .idc-row { left:0; height:4.5mm; gap:.9mm; }
+  .idc.ct .idc-lbl { width:20.7mm; background:#36A24B; font-size:2.75mm; font-weight:800; white-space:nowrap; letter-spacing:-.05mm; }
+  .idc.ct .idc-val { width:35mm; font-size:2.95mm; font-weight:800; }
+  .idc.ct .idc-idl { left:57.6mm; top:7.1mm; width:22.3mm; height:4.2mm; background:#36A24B; font-size:2.85mm; }
+  .idc.ct .idc-name { font-size:2.9mm; } .idc.ct .idc-sigl { font-size:2.85mm; }
+  .idc.ct .idc-idv { left:79.9mm; top:7.1mm; width:21.7mm; height:4.2mm; background:#EDEDED; font-size:3mm; }
+  .idc.ct .idc-sig { left:60mm; top:52.6mm; width:38mm; height:13.4mm; }
+  .idc.ct .idc-name { left:57.6mm; top:66.3mm; width:44mm; }
+  .idc.ct .idc-line { left:57.6mm; top:69.5mm; width:44mm; }
+  .idc.ct .idc-sigl { left:57.6mm; top:70.2mm; width:44mm; }
   .idc-wm { position:absolute; left:0; right:0; top:44%; text-align:center; font-weight:900; font-size:7mm; color:rgba(180,40,30,.22); transform:rotate(-14deg); pointer-events:none; }`;
   const ROWS = [['Name', 'name'], ['Field Code', 'fieldCode'], ['Cluster No.', 'cluster'], ['Barangay', 'barangay'], ['Municipality', 'municipality'], ['Date Started', 'dateStarted']];
-  const ROW_TOP = [14.7, 22.5, 30.7, 38.5, 46.1, 54.5];   // mm, measured from the template
+  const ROW_TOP = [14.7, 22.5, 30.7, 38.5, 46.1, 54.5];   // mm, measured from the Tapper (SAP SUPPLIER ID) template
+  const CT_ROWS = [['Name', 'name'], ['Field Code', 'fieldCode'], ['Assigned Area', 'assignedArea'], ['Barangay', 'barangay'], ['Municipality', 'municipality'], ['Date Started', 'dateStarted']];
+  const CT_TOP = [13.6, 22.6, 32.2, 41.4, 51.0, 60.4];     // mm, measured from the Caretaker ID template
+  const isCt = (c) => c.kind === 'caretaker' || /caretaker/i.test(String(c.enrollType || '')) || /^CT-/i.test(String(c.tapperId || ''));
+  const word = (c) => (isCt(c) ? 'Caretaker' : 'Tapper');
 
   function cardHtml(d, opt) {
     opt = opt || {};
     const c = d.card;
+    if (isCt(c)) return `<div class="idc ct">
+      <div class="idc-head">Caretaker ID</div>
+      ${CT_ROWS.map(([l, k], i) => `<div class="idc-row" style="top:${CT_TOP[i]}mm"><div class="idc-lbl">${l}</div><div class="idc-val">${esc(c[k] || '')}</div></div>`).join('')}
+      <div class="idc-idl">ID No.</div><div class="idc-idv ${c.tapperId ? '' : 'pending'}">${c.tapperId ? esc(c.tapperId) : 'Pending sync'}</div>
+      <div class="idc-photo">${d.photo ? `<img src="${d.photo}" alt="">` : '<div class="none">No photo</div>'}</div>
+      <div class="idc-sig">${d.signature ? `<img src="${d.signature}" alt="Signature">` : '<div class="missing">⚠ NO SIGNATURE ON FILE</div>'}</div>
+      <div class="idc-name">${esc(String(c.name || '').toUpperCase())}</div>
+      <div class="idc-line"></div><div class="idc-sigl">Signature</div>
+      ${opt.watermark ? `<div class="idc-wm">${esc(opt.watermark)}</div>` : ''}
+    </div>`;
     return `<div class="idc">
       <div class="idc-head">SAP SUPPLIER ID</div>
       ${ROWS.map(([l, k], i) => `<div class="idc-row" style="top:${ROW_TOP[i]}mm"><div class="idc-lbl">${l}</div><div class="idc-val">${esc(c[k] || '')}</div></div>`).join('')}
@@ -84,7 +111,7 @@
     const get = (k) => (atts.find((a) => a.field === k) || {}).dataUrl || null;
     const d = rec.data || {}, g = geoOf(d.fieldCode);
     const ds = d.dateStarted || String(rec.createdAt || '').slice(0, 10);
-    return { local: true, synced: !!rec.serverConfirmed, card: { txnId, tapperId: rec.tapperId || '', name: d.name, fieldCode: d.fieldCode, cluster: g.cluster, municipality: g.municipality, barangay: d.barangay || '', dateStarted: ds.replace(/-/g, '/'), enrollType: d.enrollType },
+    return { local: true, synced: !!rec.serverConfirmed, card: { txnId, tapperId: rec.tapperId || '', name: d.name, fieldCode: d.fieldCode, cluster: g.cluster, municipality: g.municipality, barangay: d.barangay || '', assignedArea: d.assignedArea || '', dateStarted: ds.replace(/-/g, '/'), enrollType: d.enrollType, kind: /caretaker/i.test(String(d.enrollType || '')) ? 'caretaker' : 'tapper' },
       photo: get('photoUrl'), signature: get('signatureUrl'), canPrint: !!App.perms.printIds, warnings: [] };
   }
   /** Crops the empty margin around the pen strokes (never stretches) so the signature fills its space on the card. */
@@ -124,7 +151,7 @@
     let loc = await localCard(txnId);
     if (loc && (!preferServer || !App.online)) {
       if (!loc.card.tapperId && loc.synced && App.online) { try { const s = await HarvestAPI.call('getIdCard', { txnId }); return s; } catch (e) { /* use local */ } }
-      if (!loc.signature) loc.warnings.push('No e-signature found for this tapper – the card cannot be printed without it');
+      if (!loc.signature) loc.warnings.push('No e-signature found – the card cannot be printed without it');
       return loc;
     }
     try { return await HarvestAPI.call('getIdCard', { txnId }, { timeout: 60000 }); }
@@ -146,7 +173,7 @@
     const warn = (d.warnings || []).concat(!c.tapperId ? ['The ID number is given by the server when this enrollment syncs. The card can be printed after that.'] : []);
     const canPrint = !!(d.canPrint && App.perms.printIds);
     const pi = d.print;
-    modal({ title: `Tapper ID – ${c.name || ''}`, wide: true, body: `
+    modal({ title: `${word(c)} ID – ${c.name || ''}`, wide: true, body: `
       ${warn.length ? `<div class="banner banner-warn small">${warn.map((w) => `<div>⚠ ${esc(w)}</div>`).join('')}</div>` : ''}
       <div class="idc-wrap">${cardHtml(d, { watermark: wm })}</div>
       <p class="small muted center" style="margin-top:8px">Actual size ${CARD_W} × ${CARD_H} mm • the signature is taken from the enrollment record</p>
@@ -237,10 +264,10 @@
     const dateTxt = when.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     const timeTxt = when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     const rows = ok.map((d, i) => { const l = res.logged ? res.logged[i] : null; return `<div class="print-note">
-      <div><b>Tapper Name:</b> ${esc(d.card.name)}</div><div><b>Tapper ID:</b> ${esc(d.card.tapperId)}</div>
+      <div><b>${word(d.card)} Name:</b> ${esc(d.card.name)}</div><div><b>${word(d.card)} ID:</b> ${esc(d.card.tapperId)}</div>
       <div><b>Printed By:</b> ${esc(App.user.name)}</div><div><b>Date Printed:</b> ${esc(l ? l.datePrinted : dateTxt)}</div><div><b>Time Printed:</b> ${esc(l ? l.timePrinted : timeTxt)}</div>
       ${l ? `<div><b>Print count:</b> ${l.printCount}</div>` : ''}</div>`; }).join('');
-    modal({ title: '🖨 TAPPER ID PRINTED', wide: ok.length > 1, sticky: true, body: `
+    modal({ title: '🖨 ' + (ok.every((d) => isCt(d.card)) ? 'CARETAKER' : ok.some((d) => isCt(d.card)) ? '' : 'TAPPER') + ' ID PRINTED', wide: ok.length > 1, sticky: true, body: `
       ${res.queued ? '<div class="banner banner-warn small">You are offline – this print record is saved on the device and will be sent to the server when you reconnect.</div>' : ''}
       <div style="max-height:46vh;overflow:auto">${rows}</div>
       <p class="mt"><b>Did the card${ok.length > 1 ? 's' : ''} come out of the printer correctly?</b></p>
@@ -254,39 +281,42 @@
   // ---------------------------------------------------------------------------
   // Admin page: TAPPER ID MANAGEMENT
   // ---------------------------------------------------------------------------
-  const state = { search: '', filter: 'all', sel: new Set() };
+  const state = { search: '', filter: 'all', kind: '', sel: new Set() };
   App.routes['tapper-ids'] = async () => {
     if (!App.perms.printIds) return '<div class="card"><h3>Administrators only</h3><p class="muted">Tapper ID printing is limited to Administrator accounts.</p></div>';
     flushQueue();
     const wrap = document.createElement('div');
-    wrap.innerHTML = `<div class="card"><div class="card-header"><h3 class="card-title">🪪 TAPPER ID MANAGEMENT</h3><span class="muted small" id="tid-count"></span></div>
+    wrap.innerHTML = `<div class="card"><div class="card-header"><h3 class="card-title">🪪 TAPPER &amp; CARETAKER ID MANAGEMENT</h3><span class="muted small" id="tid-count"></span></div>
       <div class="id-tools">
-        <input class="form-input" id="tid-q" placeholder="Search name, Tapper ID or field code" value="${esc(state.search)}">
-        <select class="form-input" id="tid-f" style="max-width:200px">${[['all', 'All tappers'], ['notprinted', 'Not printed yet'], ['printed', 'Printed'], ['nosig', 'Missing signature'], ['noid', 'No ID yet']].map(([k, l]) => `<option value="${k}" ${state.filter === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <input class="form-input" id="tid-q" placeholder="Search name, ID or field code" value="${esc(state.search)}">
+        <select class="form-input" id="tid-k" style="max-width:170px">${[['', 'Tappers & caretakers'], ['tapper', 'Tappers (TP)'], ['caretaker', 'Caretakers (CT)']].map(([k, l]) => `<option value="${k}" ${state.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select class="form-input" id="tid-f" style="max-width:200px">${[['all', 'All'], ['notprinted', 'Not printed yet'], ['printed', 'Printed'], ['nosig', 'Missing signature'], ['noid', 'No ID yet']].map(([k, l]) => `<option value="${k}" ${state.filter === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select class="form-input" id="tid-paper" style="max-width:290px;min-width:250px"><option value="a4">A4 sheet – 4 cards per page</option><option value="card">ID card printer – 1 card per page</option></select>
         <button class="btn btn-primary" id="tid-print" disabled>🖨 Print selected</button>
         <button class="btn btn-secondary" id="tid-hist">📜 Printing history</button>
         <button class="btn btn-ghost" id="tid-set">⚙ ID numbering</button>
       </div>
       <div id="tid-missing"></div>
-      <div id="tid-body" class="loading-inline">Loading tappers…</div></div>`;
+      <div id="tid-body" class="loading-inline">Loading…</div></div>`;
     $('#tid-paper', wrap).value = paperPref();
     $('#tid-paper', wrap).onchange = (e) => { try { localStorage.setItem('harvest.idPaper', e.target.value); } catch (x) {} };
     let data = null, timer = 0;
     const draw = () => {
       const body = $('#tid-body', wrap); body.classList.remove('loading-inline');
       const q = state.search.toLowerCase();
-      const list = data.tappers.filter((t) => (!q || [t.name, t.tapperId, t.fieldCode, t.cluster].some((v) => String(v || '').toLowerCase().includes(q)))
+      const list = data.tappers.filter((t) => (!state.kind || t.kind === state.kind) && (!q || [t.name, t.tapperId, t.fieldCode, t.cluster, t.assignedArea].some((v) => String(v || '').toLowerCase().includes(q)))
         && (state.filter === 'all' || (state.filter === 'notprinted' && t.tapperId && !t.printCount) || (state.filter === 'printed' && t.printCount)
           || (state.filter === 'nosig' && !t.hasSignature) || (state.filter === 'noid' && !t.tapperId)));
-      $('#tid-count', wrap).textContent = `${data.tappers.length} tapper(s) • next ID ${data.settings.prefix}${data.settings.digits ? String(data.settings.next).padStart(data.settings.digits, '0') : data.settings.next}`;
-      $('#tid-missing', wrap).innerHTML = data.missing ? `<div class="banner banner-warn small">${data.missing} tapper(s) enrolled before Tapper IDs existed have no ID yet. <button class="btn btn-sm btn-secondary" id="tid-assign">Give them IDs</button></div>` : '';
-      body.innerHTML = `<div class="table-wrap"><table class="table id-table"><thead><tr><th><input type="checkbox" id="tid-all" title="Select all shown"></th><th>Tapper ID</th><th>Name</th><th>Field</th><th>Cluster</th><th>Signature</th><th>Printed</th><th></th></tr></thead><tbody>
+      const nx = (st) => st ? st.prefix + (st.digits ? String(st.next).padStart(st.digits, '0') : st.next) : '';
+      const nT = data.tappers.filter((t) => t.kind !== 'caretaker').length, nC = data.tappers.length - nT;
+      $('#tid-count', wrap).textContent = `${nT} tapper(s) • ${nC} caretaker(s) • next ${nx(data.settings)} / ${nx(data.settingsCaretaker)}`;
+      $('#tid-missing', wrap).innerHTML = data.missing ? `<div class="banner banner-warn small">${data.missing} tapper(s)/caretaker(s) enrolled before ID cards existed have no ID yet. <button class="btn btn-sm btn-secondary" id="tid-assign">Give them IDs</button></div>` : '';
+      body.innerHTML = `<div class="table-wrap"><table class="table id-table"><thead><tr><th><input type="checkbox" id="tid-all" title="Select all shown"></th><th>ID No.</th><th>Type</th><th>Name</th><th>Field</th><th>Cluster / Area</th><th>Signature</th><th>Printed</th><th></th></tr></thead><tbody>
         ${list.map((t) => `<tr><td><input type="checkbox" data-sel="${esc(t.txnId)}" ${state.sel.has(t.txnId) ? 'checked' : ''} ${t.tapperId ? '' : 'disabled'}></td>
-          <td class="mono"><b>${esc(t.tapperId || '—')}</b></td><td>${esc(t.name)}</td><td class="mono">${esc(t.fieldCode)}</td><td>${esc(t.cluster)}</td>
+          <td class="mono"><b>${esc(t.tapperId || '—')}</b></td><td><span class="badge ${t.kind === 'caretaker' ? 'badge-amber' : 'badge-green'}">${t.kind === 'caretaker' ? 'Caretaker' : 'Tapper'}</span></td><td>${esc(t.name)}</td><td class="mono">${esc(t.fieldCode)}</td><td>${esc(t.kind === 'caretaker' ? (t.assignedArea || t.cluster) : t.cluster)}</td>
           <td>${t.hasSignature ? '<span class="id-ok">✓</span>' : '<span class="id-warn">⚠ missing</span>'}</td>
           <td class="small">${t.printCount ? `<b>${t.printCount}×</b> • ${App.fmtDateTime(t.lastPrintedAt)}<br><span class="muted">${esc(t.lastPrintedBy)} • ${esc(t.lastStatus)}</span>` : '<span class="muted">Not printed</span>'}</td>
-          <td class="nowrap"><button class="btn btn-ghost btn-sm" data-view="${esc(t.txnId)}">View</button>${t.tapperId ? `<button class="btn btn-secondary btn-sm" data-print="${esc(t.txnId)}">${t.printCount ? 'Reprint' : 'Print'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No tappers match.</td></tr>'}
+          <td class="nowrap"><button class="btn btn-ghost btn-sm" data-view="${esc(t.txnId)}">View</button>${t.tapperId ? `<button class="btn btn-secondary btn-sm" data-print="${esc(t.txnId)}">${t.printCount ? 'Reprint' : 'Print'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Nobody matches.</td></tr>'}
         </tbody></table></div>`;
       const upd = () => { $('#tid-print', wrap).disabled = !state.sel.size; $('#tid-print', wrap).textContent = `🖨 Print selected (${state.sel.size})`; };
       $$('[data-sel]', body).forEach((cb) => cb.onchange = () => { if (cb.checked) state.sel.add(cb.dataset.sel); else state.sel.delete(cb.dataset.sel); upd(); });
@@ -315,9 +345,10 @@
     }
     $('#tid-q', wrap).oninput = (e) => { state.search = e.target.value; clearTimeout(timer); timer = setTimeout(() => data && draw(), 150); };
     $('#tid-f', wrap).onchange = (e) => { state.filter = e.target.value; draw(); };
+    $('#tid-k', wrap).onchange = (e) => { state.kind = e.target.value; draw(); };
     $('#tid-print', wrap).onclick = () => printMany(Array.from(state.sel));
     $('#tid-hist', wrap).onclick = history;
-    $('#tid-set', wrap).onclick = () => settings(data && data.settings, load);
+    $('#tid-set', wrap).onclick = () => settings(data && data.settings, data && data.settingsCaretaker, load);
     load();
     return wrap;
   };
@@ -334,17 +365,21 @@
       </tbody></table></div>` });
   }
 
-  function settings(s, done) {
-    s = s || { prefix: 'TP-', next: 1, digits: 0 };
-    modal({ title: '⚙ Tapper ID numbering', body: `
-      <p class="small muted">New tappers get the next number automatically. If you already gave out paper IDs (e.g. up to TP-35), set the next number to 36. A number that is already used is always skipped.</p>
-      <div class="form-grid"><div class="form-group"><label class="form-label">Prefix</label><input class="form-input" id="ids-p" value="${esc(s.prefix)}"></div>
-      <div class="form-group"><label class="form-label">Next number</label><input class="form-input" type="number" min="1" id="ids-n" value="${esc(s.next)}"></div>
-      <div class="form-group"><label class="form-label">Minimum digits</label><select class="form-input" id="ids-d">${[0, 3, 4, 5].map((n) => `<option value="${n}" ${Number(s.digits) === n ? 'selected' : ''}>${n ? n + ' (e.g. ' + 'TP-' + '1'.padStart(n, '0') + ')' : 'None (e.g. TP-36)'}</option>`).join('')}</select></div></div>
+  function settings(st, sc, done) {
+    st = st || { prefix: 'TP-', next: 1, digits: 0 }; sc = sc || { prefix: 'CT-', next: 1, digits: 0 };
+    const block = (k, x, title, eg) => `<h4 class="mt">${title}</h4><div class="form-grid">
+      <div class="form-group"><label class="form-label">Prefix</label><input class="form-input" id="ids-p-${k}" value="${esc(x.prefix)}"></div>
+      <div class="form-group"><label class="form-label">Next number</label><input class="form-input" type="number" min="1" id="ids-n-${k}" value="${esc(x.next)}"></div>
+      <div class="form-group"><label class="form-label">Minimum digits</label><select class="form-input" id="ids-d-${k}">${[0, 3, 4, 5].map((n) => `<option value="${n}" ${Number(x.digits) === n ? 'selected' : ''}>${n ? n + ' (e.g. ' + eg + '1'.padStart(n, '0') + ')' : 'None (e.g. ' + eg + '36)'}</option>`).join('')}</select></div></div>`;
+    modal({ title: '⚙ ID numbering', wide: true, body: `
+      <p class="small muted">New tappers and caretakers get the next number of their own series automatically. If you already gave out paper IDs (e.g. up to TP-35), set the next number to 36. A number that is already used is always skipped.</p>
+      ${block('tapper', st, '🌴 Tapper ID (SAP SUPPLIER ID)', 'TP-')}${block('caretaker', sc, '🧑‍🌾 Caretaker ID', 'CT-')}
       <div class="form-error hidden" id="ids-err"></div>`,
       actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'btn-primary', onClick: async () => {
-        try { await HarvestAPI.call('saveIdSettings', { prefix: $('#ids-p').value, next: Number($('#ids-n').value), digits: Number($('#ids-d').value) }); toast('Numbering saved', 'success'); done && done(); }
-        catch (e) { const er = $('#ids-err'); er.textContent = e.message; er.classList.remove('hidden'); return false; }
+        try {
+          for (const k of ['tapper', 'caretaker']) await HarvestAPI.call('saveIdSettings', { kind: k, prefix: $('#ids-p-' + k).value, next: Number($('#ids-n-' + k).value), digits: Number($('#ids-d-' + k).value) });
+          toast('Numbering saved', 'success'); done && done();
+        } catch (e) { const er = $('#ids-err'); er.textContent = e.message; er.classList.remove('hidden'); return false; }
       } }] });
   }
 
@@ -353,9 +388,10 @@
   // ---------------------------------------------------------------------------
   /** Box shown on the submission result page of a tapper enrollment. */
   async function resultBox(rec) {
-    if (!rec || rec.formType !== 'enrollment' || !/tapper/i.test(String((rec.data || {}).enrollType || ''))) return '';
-    if (rec.tapperId) return `<div class="idbox"><div><div class="small muted">✅ Registration successful – Tapper ID</div><div class="idnum">${esc(rec.tapperId)}</div></div><button class="btn btn-primary" data-view-id="${esc(rec.txnId)}">🪪 VIEW MY ID</button></div>`;
-    return `<div class="idbox pending"><div><div class="small"><b>✅ Registration saved.</b> The Tapper ID number is given by the server as soon as this record syncs.</div><div class="idnum">Pending sync</div></div><button class="btn btn-secondary" data-view-id="${esc(rec.txnId)}">🪪 VIEW MY ID (preview)</button></div>`;
+    if (!rec || rec.formType !== 'enrollment' || !/tapper|caretaker/i.test(String((rec.data || {}).enrollType || ''))) return '';
+    const w = /caretaker/i.test(String(rec.data.enrollType)) ? 'Caretaker' : 'Tapper';
+    if (rec.tapperId) return `<div class="idbox"><div><div class="small muted">✅ Registration successful – ${w} ID</div><div class="idnum">${esc(rec.tapperId)}</div></div><button class="btn btn-primary" data-view-id="${esc(rec.txnId)}">🪪 VIEW MY ID</button></div>`;
+    return `<div class="idbox pending"><div><div class="small"><b>✅ Registration saved.</b> The ${w} ID number is given by the server as soon as this record syncs.</div><div class="idnum">Pending sync</div></div><button class="btn btn-secondary" data-view-id="${esc(rec.txnId)}">🪪 VIEW MY ID (preview)</button></div>`;
   }
   function wire(root) { $$('[data-view-id]', root).forEach((b) => b.onclick = () => view(b.dataset.viewId)); }
 
