@@ -462,6 +462,16 @@ K9. **📊 Material Inventory (v3.4.0).** Materials → Material Inventory. Filt
 - **Withdrawn** = approved quantity with a delivery date in the period (released by the custodian). **Received** = Material Received. **In the area** = usable count of the latest Weekly Inventory up to the chosen week. **Damaged** = Damage Reports + damaged on arrival. **Returned** = Damage Returns. **Not yet returned** = all damage so far not returned.
 - **Most damaged – by area** and **By area** switch between municipality, cluster, field code and supervisor (the supervisor whose assigned clusters / fields cover the field in Users). Damage rate = damaged ÷ received: red 7%+, yellow 4–7%, green under 4%. Tap a row to drill down; tap a field to see its items and open their history. Excel export has every view.
 
+## Part L – Sap quality: average sap per day, Brix and pH (v3.5.0)
+
+L1. **Sap Production** now shows **Average sap per day** (total ÷ days with collection, with the change against the same number of days before), **Average Brix** and **Average pH** (weighted by kg, with their range), the number of days below the pH "sour" limit and how many rows have a reading. Brix and pH come from the Brix and pH columns of the sap sheet (Data Sources).
+
+L2. **📈 Brix and pH over time** has its own filters: Municipality → Cluster → Field code → Tapper (each list only shows what is inside the one before). Day / Week / Month. The selection is drawn solid; the level above it (e.g. the whole field when a tapper is picked) is drawn faint and dashed to compare.
+
+L3. **⚙ Quality limits** (Administrators, Management, Harvest Officers): good Brix range, Brix warning, pH warning and pH sour. They colour the chips green / yellow / red and draw the band and the dashed line. Set them to match your process (for example pH after boiling).
+
+L4. The page filters also have a **Tapper** filter, and the summary table shows Avg kg/day, Avg Brix and Avg pH for every grouping. **💧 Sap per day** and **Per week** are under the chart.
+
 ## Troubleshooting
 
 | What you see | What to do |
