@@ -290,7 +290,7 @@
   // ===========================================================================
   // 4. History of one field + item
   // ===========================================================================
-  const EV = { request: '📝', approved: '✅', rejected: '❌', delivery: '🚚', received: '📥', damage: '💥', out: '↗️', in: '↙️', count: '📦' };
+  const EV = { return: '↩️', request: '📝', approved: '✅', rejected: '❌', delivery: '🚚', received: '📥', damage: '💥', out: '↗️', in: '↙️', count: '📦' };
   App.routes['material-history'] = async (arg, isCurrent) => {
     if (!canSee()) return '<div class="card"><h3>Material history is not available for your role</h3></div>';
     const [fc0, it0] = String(arg || '').split('|');
@@ -315,6 +315,119 @@
     }, 0);
     return root;
   };
+
+  // ===========================================================================
+  // 5. Material Inventory monitoring
+  // ===========================================================================
+  const MI = { f: {}, dim: 'cluster', topDim: 'field', last: null };
+  const DIMS = [['municipality', 'Municipality'], ['cluster', 'Cluster'], ['field', 'Field code'], ['supervisor', 'Supervisor']];
+  const rateChip = (r) => (r === null || r === undefined ? '<span class="am-mu">—</span>' : `<span class="mt-rate ${r >= 7 ? 'rh' : r >= 4 ? 'rm' : 'rl'}">${r.toFixed(1)}%</span>`);
+  App.routes['material-inventory'] = async (arg, isCurrent) => {
+    const p = P();
+    if (!(p.inventory || p.review || p.management)) return '<div class="card"><h3>Material monitoring is not available for your role</h3></div>';
+    const root = document.createElement('div');
+    root.innerHTML = `<div class="am-flow"><span class="am-step">🚚 Withdrawn<small>released by custodian</small></span><span class="am-arr">➜</span><span class="am-step">📥 Received<small>supervisor confirms</small></span><span class="am-arr">➜</span><span class="am-step">📦 In the area<small>Weekly Inventory count</small></span><span class="am-arr">➜</span><span class="am-step">💥 Damaged<small>damage report</small></span><span class="am-arr">➜</span><a class="am-step" href="#damage-return">↩️ Damage return<small>back to the warehouse</small></a></div>
+      <div id="mi-filt"></div><div id="mi-body" class="${MI.last ? 'refetching' : ''}"><div class="loading-inline">Counting materials…</div></div>`;
+    if (MI.last) drawMiFilters(root, MI.last);
+    setTimeout(async () => {
+      const res = await load('getMaterialInventory', { filters: MI.f }, 'matInv:' + JSON.stringify(MI.f));
+      if (!isCurrent()) return;
+      const body = $('#mi-body', root); body.className = '';
+      if (!res.data) { body.innerHTML = notAvail(res); return; }
+      MI.last = res.data; drawMiFilters(root, res.data); drawMi(body, res.data, res);
+    }, 0);
+    return root;
+  };
+  function drawMiFilters(root, d) {
+    const o = d.options, f = MI.f;
+    const opt = (list, cur, all) => `<option value="">${all}</option>` + list.map((x) => `<option value="${esc(x.key)}" ${String(cur || '') === String(x.key) ? 'selected' : ''}>${esc(x.label || x.key)}</option>`).join('');
+    const cls = o.clusters.filter((c) => !f.municipality || c.municipality === f.municipality);
+    const fls = o.fields.filter((x) => (!f.municipality || x.municipality === f.municipality) && (!f.cluster || x.cluster === f.cluster));
+    $('#mi-filt', root).innerHTML = `<div class="card sap-filters"><div class="filters mi-filters">
+      <label class="mini-label">Municipality<select class="form-input" data-mi="municipality">${opt(o.municipalities.map((m) => ({ key: m })), f.municipality, 'All')}</select></label>
+      <label class="mini-label">Cluster<select class="form-input" data-mi="cluster">${opt(cls, f.cluster, 'All')}</select></label>
+      <label class="mini-label">Field code<select class="form-input" data-mi="fieldCode">${opt(fls, f.fieldCode, 'All')}</select></label>
+      <label class="mini-label">Supervisor<select class="form-input" data-mi="supervisor">${opt(o.supervisors, f.supervisor, 'All')}</select></label>
+      <label class="mini-label">Material type<select class="form-input" data-mi="itemCode">${opt(o.items, f.itemCode, 'All items')}</select></label>
+      <label class="mini-label">From<input type="date" class="form-input" data-mi="from" value="${esc(f.from || d.from)}"></label>
+      <label class="mini-label">To<input type="date" class="form-input" data-mi="to" value="${esc(f.to || d.to)}"></label>
+      <label class="mini-label">In the area as of<input type="date" class="form-input" data-mi="week" value="${esc(f.week || d.week.from)}"></label>
+      <button class="btn btn-ghost btn-sm" data-mi-reset>Reset</button><button class="btn btn-secondary btn-sm" id="mi-xls">⬇ Excel</button></div></div>`;
+    $$('[data-mi]', root).forEach((el) => el.onchange = () => {
+      const k = el.dataset.mi; MI.f[k] = el.value || undefined;
+      if (k === 'municipality') { delete MI.f.cluster; delete MI.f.fieldCode; } if (k === 'cluster') delete MI.f.fieldCode;
+      App.render();
+    });
+    $('[data-mi-reset]', root).onclick = () => { MI.f = {}; App.render(); };
+    $('#mi-xls', root).onclick = () => miXls(d);
+  }
+  function drawMi(body, d, res) {
+    const T = d.totals, pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 + '%' : '—');
+    const mx = Math.max(1, ...d.weeks.map((w) => Math.max(w.withdrawn, w.received))), mxD = Math.max(1, ...d.weeks.map((w) => w.damaged + w.returned));
+    const bar = (v, m, c, t) => `<i style="height:${Math.max(v ? 3 : 0, Math.round(v / m * 118))}px;background:${c}" title="${t}: ${v}"></i>`;
+    const topList = (d.groups[MI.topDim] || []).filter((g) => g.damaged > 0).sort((a, b) => b.damaged - a.damaged).slice(0, 8), topMax = Math.max(1, ...topList.map((g) => g.damaged));
+    const reasons = Object.entries(d.reasons).sort((a, b) => b[1] - a[1]), rMax = Math.max(1, ...reasons.map((r) => r[1]));
+    const RC = ['#C0392B', '#E0A526', '#5B9BD5', '#8A8F8C', '#A0693F', '#52B788'];
+    const dimTabs = (cur, attr) => `<div class="chips-row">${DIMS.map(([k, l]) => `<button class="seg ${cur === k ? 'active' : ''}" ${attr}="${k}">${l}</button>`).join('')}</div>`;
+    const grp = d.groups[MI.dim] || [];
+    const firstCols = { municipality: ['Municipality'], cluster: ['Municipality', 'Cluster', 'Supervisor'], field: ['Cluster', 'Field code', 'Supervisor'], supervisor: ['Supervisor'] }[MI.dim];
+    const firstVals = (g) => ({ municipality: [g.label], cluster: [g.municipality, `<b>${esc(g.label)}</b>`, g.supervisor], field: [g.cluster, `<b>${esc(g.label)}</b>`, g.supervisor], supervisor: [`<b>${esc(g.label)}</b>`] }[MI.dim]);
+    const numCells = (g) => `<td class="num">${n0(g.withdrawn)}</td><td class="num">${n0(g.received)}</td><td class="num">${g.notReceived ? n0(g.notReceived) : '·'}</td><td class="num"><b>${g.counted ? n0(g.current) : '—'}</b></td><td class="num">${n0(g.damaged)}</td><td class="num">${n0(g.returned)}</td><td class="num">${g.notReturned ? `<span class="text-warn">${n0(g.notReturned)}</span>` : '·'}</td><td>${rateChip(g.rate)}</td>`;
+    body.innerHTML = `
+      <div class="section-row"><h3 class="section-title">📊 Material Inventory · ${esc(fmtDate(d.from))} – ${esc(fmtDate(d.to))}</h3>${freshNote(res)}</div>
+      <div class="am-tiles">
+        ${tile('Withdrawn', n0(T.withdrawn), `released by custodian · ${T.requests} request(s)`, '#1B4332')}
+        ${tile('Received', n0(T.received), `${pct(T.received, T.withdrawn)} · ${n0(T.notReceived)} not yet received`, '#2D8A5E')}
+        ${tile('In the area now', n0(T.current), `Week ${d.week.no} count · ${T.fields} field(s)`, '#5B9BD5')}
+        ${tile('Damaged', n0(T.damaged), `${pct(T.damaged, T.received)} of received · ${T.reports} report(s)`, '#C0392B')}
+        ${tile('Damage returned', n0(T.returned), 'to the warehouse in the period', '#A0693F')}
+        ${tile('Not yet returned', n0(T.notReturned), 'damaged, still in the field', '#E0A526')}
+      </div>
+      <div class="grid-2">
+        <div class="card"><h3 class="card-title">Weekly movement</h3><p class="muted small">8 weeks up to the "To" date · withdrawn by delivery date, received by date received</p>
+          <div class="mi-wk">${d.weeks.map((w) => `<div class="g"><div class="bs">${bar(w.withdrawn, mx, '#1B4332', 'Withdrawn')}${bar(w.received, mx, '#52B788', 'Received')}${bar(w.damaged, mxD, '#C0392B', 'Damaged')}${bar(w.returned, mxD, '#A0693F', 'Returned')}</div><small>W${w.no}</small></div>`).join('')}</div>
+          <div class="mi-lg"><span><i style="background:#1B4332"></i>Withdrawn</span><span><i style="background:#52B788"></i>Received</span><span><i style="background:#C0392B"></i>Damaged</span><span><i style="background:#A0693F"></i>Returned</span><span class="muted">damaged / returned use their own scale</span></div></div>
+        <div class="card"><h3 class="card-title">🔥 Most damaged – by area</h3>${dimTabs(MI.topDim, 'data-top')}<p class="muted small">Damaged qty in the period${MI.f.itemCode ? '' : ' · pick a material type above to see one item'}</p>
+          ${topList.map((g) => `<div class="mi-hb"><span class="nm"><b>${esc(g.label)}</b>${MI.topDim === 'field' || MI.topDim === 'cluster' ? `<small class="muted">${esc(g.supervisor)}</small>` : ''}</span><span class="tr"><i style="width:${Math.round(g.damaged / topMax * 100)}%"></i></span><b>${n0(g.damaged)}</b>${rateChip(g.rate)}</div>`).join('') || '<p class="muted">No damage in this period. 🎉</p>'}</div>
+      </div>
+      <div class="card"><div class="card-header"><h3 class="card-title">By area</h3>${dimTabs(MI.dim, 'data-dim')}</div>
+        <div class="table-wrap"><table class="table mt-tbl"><thead><tr>${firstCols.map((c) => `<th>${c}</th>`).join('')}<th class="num">Withdrawn</th><th class="num">Received</th><th class="num">Not yet received</th><th class="num">In the area (W${d.week.no})</th><th class="num">Damaged</th><th class="num">Returned</th><th class="num">Not returned</th><th>Damage rate</th></tr></thead><tbody>
+        ${grp.map((g) => `<tr class="mi-row" data-drill="${esc(g.key)}">${firstVals(g).map((v) => `<td>${String(v).startsWith('<b>') ? v : esc(v || '')}</td>`).join('')}${numCells(g)}</tr>`).join('') || `<tr><td colspan="${firstCols.length + 8}" class="muted">No materials recorded for this filter.</td></tr>`}
+        ${grp.length > 1 ? `<tr class="mi-tot">${firstCols.map((c, i) => `<td>${i ? '' : '<b>Total</b>'}</td>`).join('')}${numCells(Object.assign({}, T, { rate: T.received ? Math.round(T.damaged / T.received * 1000) / 10 : null }))}</tr>` : ''}</tbody></table></div>
+        <p class="muted small">Damage rate = damaged ÷ received in the period · red 7% and up · yellow 4–7% · green below 4%. ${MI.dim === 'field' ? 'Tap a field to see its items.' : 'Tap a row to filter to it.'}</p></div>
+      <div class="grid-2 mi-g2">
+        <div class="card"><h3 class="card-title">By material type</h3><div class="table-wrap"><table class="table mt-tbl"><thead><tr><th>Item</th><th class="num">Withdrawn</th><th class="num">Received</th><th class="num">Not yet received</th><th class="num">In the area</th><th class="num">Damaged</th><th class="num">Returned</th><th class="num">Not returned</th><th>Damage rate</th></tr></thead><tbody>
+          ${d.items.map((g) => `<tr class="mi-row" data-item="${esc(g.key)}"><td><b>${esc(g.label)}</b></td>${numCells(g)}</tr>`).join('') || '<tr><td colspan="9" class="muted">Nothing yet.</td></tr>'}</tbody></table></div></div>
+        <div class="card"><h3 class="card-title">Damage reasons</h3>${reasons.map(([r, n], i) => `<div class="mi-hb"><span class="nm">${esc(r)}</span><span class="tr"><i style="width:${Math.round(n / rMax * 100)}%;background:${RC[i % RC.length]}"></i></span><b>${n0(n)}</b></div>`).join('') || '<p class="muted">No damage reports in this period.</p>'}
+          <p class="muted small" style="margin-top:10px">Returned with the <a href="#damage-return">↩️ Damage Return</a> form. "Not returned" counts all damage so far that has not come back to the warehouse.</p></div>
+      </div>`;
+    $$('[data-dim]', body).forEach((b) => b.onclick = () => { MI.dim = b.dataset.dim; drawMi(body, d, res); });
+    $$('[data-top]', body).forEach((b) => b.onclick = () => { MI.topDim = b.dataset.top; drawMi(body, d, res); });
+    $$('[data-item]', body).forEach((r) => r.onclick = () => { MI.f.itemCode = r.dataset.item; App.render(); });
+    $$('[data-drill]', body).forEach((r) => r.onclick = () => {
+      const k = r.dataset.drill;
+      if (MI.dim === 'municipality') { MI.f.municipality = k; MI.dim = 'cluster'; }
+      else if (MI.dim === 'cluster') { const c = d.options.clusters.find((x) => x.label === k); MI.f.cluster = c ? c.key : k; MI.dim = 'field'; }
+      else if (MI.dim === 'supervisor') { const s = d.options.supervisors.find((x) => x.label === k); if (!s) return; MI.f.supervisor = s.key; MI.dim = 'field'; }
+      else { fieldItems(d, k); return; }
+      App.render();
+    });
+  }
+  function fieldItems(d, fc) {
+    const rows = d.rows.filter((r) => r.fieldCode === fc);
+    modal({ title: `📦 ${fc} – materials`, wide: true, body: `<div class="table-wrap"><table class="table mt-tbl"><thead><tr><th>Item</th><th class="num">Withdrawn</th><th class="num">Received</th><th class="num">In the area</th><th class="num">Damaged</th><th class="num">Returned</th><th class="num">Not returned</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td><b>${esc(r.itemName)}</b></td><td class="num">${n0(r.withdrawn)}</td><td class="num">${n0(r.received)}</td><td class="num">${r.current === null ? '—' : n0(r.current)}${r.countWeek ? `<div class="muted tiny">wk of ${esc(fmtDate(r.countWeek))}</div>` : ''}</td><td class="num">${n0(r.damaged)}</td><td class="num">${n0(r.returned)}</td><td class="num">${n0(r.notReturned)}</td><td>${histLink(r.fieldCode, r.item, '🕘 History')}</td></tr>`).join('')}</tbody></table></div>`,
+      actions: [{ label: 'Close', cls: 'btn-primary' }] });
+  }
+  function miXls(d) {
+    if (!window.XLSX) return toast('Excel library not loaded – connect once to cache it', 'warn');
+    const wb = XLSX.utils.book_new(), cols = (g) => ({ Withdrawn: g.withdrawn, Received: g.received, 'Not yet received': g.notReceived, ['In the area (W' + d.week.no + ')']: g.counted === 0 ? '' : g.current, Damaged: g.damaged, Returned: g.returned, 'Not returned': g.notReturned, 'Damage rate %': g.rate });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.rows.map((r) => Object.assign({ Municipality: r.municipality, Cluster: r.clusterName, 'Field code': r.fieldCode, Supervisor: r.supervisor, Item: r.itemName },
+      cols(Object.assign({}, r, { counted: r.current === null ? 0 : 1, current: r.current, rate: r.received ? Math.round(r.damaged / r.received * 1000) / 10 : null }))))), 'Field x item');
+    DIMS.forEach(([k, l]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.groups[k].map((g) => Object.assign({ [l]: g.label }, cols(g)))), 'By ' + l.toLowerCase()));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.items.map((g) => Object.assign({ Item: g.label }, cols(g)))), 'By material type');
+    XLSX.writeFile(wb, `Material-Inventory-${d.from}-to-${d.to}.xlsx`);
+  }
 
   App.materials = { phaseChip };
 })();
