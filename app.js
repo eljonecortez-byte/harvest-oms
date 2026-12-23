@@ -366,7 +366,7 @@
     dashboard: 'Dashboard', 'submission-history': 'Submission History', 'sync-center': 'Synchronization Center',
     'supervisor-dashboard': 'Supervisor Dashboard', 'discrepancy-center': 'Discrepancy Center', 'management-dashboard': 'Management Dashboard',
     settings: 'Settings', result: 'Submission Result', edit: 'Edit Submission', 'sap-production': 'Sap Production', 'tapper-insights': 'Tapper Insights', 'sap-billing': 'Sap Billing', 'tapper-ids': 'Tapper & Caretaker ID Management', messages: 'Messages', 'operational-palms': 'Operational Palm Dashboard', 'ladder-monitoring': 'Ladder Monitoring', 'kubo-monitoring': 'Kubo Monitoring',
-    'material-validation': 'Material Validation', 'material-releasing': 'Material Releasing', 'inventory-check': 'Weekly Inventory Check', 'material-history': 'Material History'
+    'material-validation': 'Material Validation', 'material-releasing': 'Material Releasing', 'inventory-check': 'Weekly Inventory Check', 'material-history': 'Material History', 'material-inventory': 'Material Inventory'
   };
   function currentRoute() {
     const h = (location.hash || '#dashboard').slice(1);
@@ -514,6 +514,7 @@
     $('#nav-material-validation').classList.toggle('hidden', !matView);
     $('#nav-material-releasing').classList.toggle('hidden', !(matView || (p.forms || []).includes('material_received')));
     $('#nav-inventory-check').classList.toggle('hidden', !matView);
+    $('#nav-material-inventory').classList.toggle('hidden', !matView);
     $('#nav-sap-billing').classList.toggle('hidden', !p.billing);
     $('#nav-tapper-ids').classList.toggle('hidden', !p.printIds);
     // hide empty section labels
