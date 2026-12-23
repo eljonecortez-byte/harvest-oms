@@ -13,7 +13,7 @@
   // Validated two-colour palette (light surface): actual = green, target = gold (dashed = secondary encoding)
   const C = { actual: '#2A9D6A', target: '#B7791F', grid: '#ECE7DA', axis: '#7A8A80', text: '#15241C', palms: '#2A9D6A' };
 
-  const state = { preset: 'month', from: '', to: '', filters: {}, groupBy: 'field', rankBy: 'kgPerPalm', sort: { key: 'kg', dir: -1 }, last: null };
+  const state = { preset: 'month', from: '', to: '', filters: {}, groupBy: 'field', rankBy: 'kgPerPalm', sort: { key: 'kg', dir: -1 }, last: null, q: { f: {}, gran: '' } };
 
   // ---------------------------------------------------------------------------
   // helpers
@@ -155,6 +155,96 @@
     attachHover($('svg', container), series, gran, L);
   }
 
+
+  // ---------------------------------------------------------------------------
+  // Quality: Brix / pH chips, sap-per-day bars, Brix + pH over time
+  // ---------------------------------------------------------------------------
+  const QC = { brix: '#D9961A', ph: '#2F6FB5' };
+  function qChip(v, kind, L, dp) {
+    if (v === null || v === undefined || isNaN(v)) return '<span class="muted">—</span>';
+    L = L || { brixLow: 14, brixHigh: 16, brixWarn: 13, phWarn: 6.3, phSour: 6 };
+    const c = kind === 'brix' ? (v >= L.brixLow ? 'q-g' : v >= L.brixWarn ? 'q-y' : 'q-r') : (v >= L.phWarn ? 'q-g' : v >= L.phSour ? 'q-y' : 'q-r');
+    return `<span class="q-chip ${c}">${num(v, dp)}</span>`;
+  }
+  function perDayChart(container, series, gran, avg, unit) {
+    if (!container) return;
+    const W = Math.max(300, Math.round(container.clientWidth || 600)), H = 190, ml = 48, mr = 12, mt = 18, mb = 26;
+    const vals = series.map((s) => (gran === 'day' ? s.kg : s.avgPerDay) || 0), mx = niceMax(Math.max(1, ...vals, avg || 0) * 1.1);
+    const bw = (W - ml - mr) / Math.max(1, series.length), y = (v) => mt + (H - mt - mb) * (1 - v / mx);
+    const step = Math.max(1, Math.ceil(series.length / Math.max(2, Math.floor((W - ml - mr) / 60))));
+    let g = [0, 0.5, 1].map((f) => `<line x1="${ml}" x2="${W - mr}" y1="${y(mx * f)}" y2="${y(mx * f)}" stroke="${C.grid}"/><text x="${ml - 6}" y="${y(mx * f) + 4}" text-anchor="end" class="ax">${num(mx * f)}</text>`).join('');
+    series.forEach((s, i) => { const v = vals[i]; if (v) g += `<rect x="${(ml + bw * i + bw * 0.15).toFixed(1)}" y="${y(v).toFixed(1)}" width="${Math.max(2, bw * 0.7).toFixed(1)}" height="${(H - mb - y(v)).toFixed(1)}" rx="2" fill="${C.actual}"><title>${esc(s.label)}: ${num(v, 1)} ${unit}${gran === 'day' ? '' : '/day (average)'}</title></rect>`;
+      if (i % step === 0) g += `<text x="${ml + bw * i + bw / 2}" y="${H - 8}" text-anchor="middle" class="ax">${esc(shortLabel(s, gran))}</text>`; });
+    if (avg) g += `<line x1="${ml}" x2="${W - mr}" y1="${y(avg)}" y2="${y(avg)}" stroke="#1B4332" stroke-width="2" stroke-dasharray="6 4"/><text x="${W - mr}" y="${y(avg) - 6}" text-anchor="end" class="dl">average ${num(avg, 1)} ${unit}/day</text>`;
+    container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="chart">${g}</svg>`;
+  }
+  function qualityChart(container, q) {
+    if (!container) return;
+    const S = q.series, L = q.limits, has = (k) => S.some((s) => s[k] !== null && s[k] !== undefined);
+    if (!has('brix') && !has('ph')) { container.innerHTML = '<p class="muted small chart-empty">No Brix or pH readings for this selection.</p>'; return; }
+    const W = Math.max(320, Math.round(container.clientWidth || 700)), H = 270, ml = 44, mr = 48, mt = 24, mb = 28;
+    const pick = (ks) => S.flatMap((s) => ks.map((k) => s[k])).filter((v) => v !== null && v !== undefined);
+    const bv = pick(['brix', 'cBrix']).concat([L.brixWarn, L.brixHigh]), pv = pick(['ph', 'cPh']).concat(pick(['ph']).length ? [] : [L.phSour]);
+    const bLo = Math.floor(Math.min(...bv) - 0.5), bHi = Math.ceil(Math.max(...bv) + 0.5);
+    let pLo = Math.min(...pv), pHi = Math.max(...pv); const pad = Math.max(0.2, (pHi - pLo) * 0.25); pLo = Math.floor((pLo - pad) * 10) / 10; pHi = Math.ceil((pHi + pad) * 10) / 10;
+    const bw = (W - ml - mr) / Math.max(1, S.length), x = (i) => ml + bw * i + bw / 2;
+    const yb = (v) => mt + (H - mt - mb) * (1 - (v - bLo) / (bHi - bLo)), yp = (v) => mt + (H - mt - mb) * (1 - (v - pLo) / (pHi - pLo));
+    const path = (k, yf) => { let d = '', on = false; S.forEach((s, i) => { const v = s[k]; if (v === null || v === undefined) { on = false; return; } d += (on ? 'L' : 'M') + x(i).toFixed(1) + ',' + yf(v).toFixed(1) + ' '; on = true; }); return d; };
+    let g = '';
+    const gy1 = Math.max(mt, yb(Math.min(L.brixHigh, bHi))), gy2 = Math.min(H - mb, yb(Math.max(L.brixLow, bLo)));
+    if (gy2 > gy1) g += `<rect x="${ml}" y="${gy1}" width="${W - ml - mr}" height="${gy2 - gy1}" fill="#E3F2E9" opacity=".6"/>`;
+    for (let i = 0; i <= 4; i++) { const bvv = bLo + (bHi - bLo) * i / 4, pvv = pLo + (pHi - pLo) * i / 4, yy = yb(bvv);
+      g += `<line x1="${ml}" x2="${W - mr}" y1="${yy}" y2="${yy}" stroke="${C.grid}"/><text x="${ml - 6}" y="${yy + 4}" text-anchor="end" class="ax" fill="${QC.brix}">${num(bvv, 1)}</text><text x="${W - mr + 6}" y="${yb(bLo + (bHi - bLo) * i / 4) + 4}" class="ax" fill="${QC.ph}">${num(pvv, 1)}</text>`; }
+    if (L.phSour >= pLo && L.phSour <= pHi) g += `<line x1="${ml}" x2="${W - mr}" y1="${yp(L.phSour)}" y2="${yp(L.phSour)}" stroke="#C0392B" stroke-dasharray="5 4"/><text x="${ml + 6}" y="${yp(L.phSour) + 14}" class="ax" fill="#C0392B">pH ${num(L.phSour, 1)} – sap turning sour</text>`;
+    const step = Math.max(1, Math.ceil(S.length / Math.max(2, Math.floor((W - ml - mr) / 64))));
+    S.forEach((s, i) => { if (i % step === 0) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="ax">${esc(q.range.granularity === 'day' ? s.period.slice(5) : s.label)}</text>`; });
+    g += `<text x="${ml - 6}" y="12" text-anchor="end" class="ax" fill="${QC.brix}" font-weight="700">Brix</text><text x="${W - mr + 6}" y="12" class="ax" fill="${QC.ph}" font-weight="700">pH</text>`;
+    if (q.compare) g += `<path d="${path('cBrix', yb)}" fill="none" stroke="${QC.brix}" stroke-opacity=".4" stroke-width="2" stroke-dasharray="5 4"/><path d="${path('cPh', yp)}" fill="none" stroke="${QC.ph}" stroke-opacity=".4" stroke-width="2" stroke-dasharray="5 4"/>`;
+    g += `<path d="${path('brix', yb)}" fill="none" stroke="${QC.brix}" stroke-width="2.5" stroke-linejoin="round"/><path d="${path('ph', yp)}" fill="none" stroke="${QC.ph}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    S.forEach((s, i) => { const t = `${s.label}: Brix ${s.brix === null ? '—' : num(s.brix, 1)} · pH ${s.ph === null ? '—' : num(s.ph, 2)}${q.compare ? ` (${q.compare.label}: Brix ${s.cBrix === null ? '—' : num(s.cBrix, 1)} · pH ${s.cPh === null ? '—' : num(s.cPh, 2)})` : ''}`;
+      g += `<rect x="${ml + bw * i}" y="${mt}" width="${bw}" height="${H - mt - mb}" fill="transparent"><title>${esc(t)}</title></rect>`;
+      if (S.length <= 45) { if (s.brix !== null) g += `<circle cx="${x(i)}" cy="${yb(s.brix)}" r="2.6" fill="${QC.brix}"/>`; if (s.ph !== null) g += `<circle cx="${x(i)}" cy="${yp(s.ph)}" r="2.6" fill="${QC.ph}"/>`; } });
+    container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="chart" role="img" aria-label="Brix and pH over time">${g}</svg>`;
+  }
+  async function loadQuality(body, d) {
+    const card = $('#sq-card', body); if (!card) return;
+    const Q = state.q;
+    const q = { dateFrom: d.range.from, dateTo: d.range.to, filters: Q.f, granularity: Q.gran || d.range.granularity };
+    $$('[data-qg]', card).forEach((b) => { b.classList.toggle('active', b.dataset.qg === q.granularity); b.onclick = () => { Q.gran = b.dataset.qg; loadQuality(body, d); }; });
+    const key = 'sapQ:' + JSON.stringify(q);
+    let r = null;
+    if (navigator.onLine) { try { r = await HarvestAPI.call('getSapQuality', q, { timeout: 60000 }); await HarvestDB.setConfig(key, r); } catch (e) { r = await HarvestDB.getConfig(key, null); if (!r) { $('#ch-quality', card).innerHTML = `<p class="text-err small">${esc(e.message)}</p>`; return; } } }
+    else r = await HarvestDB.getConfig(key, null);
+    if (!r || !card.isConnected) { if (card.isConnected) $('#ch-quality', card).innerHTML = '<p class="muted small">Offline – not loaded on this device before.</p>'; return; }
+    state.qLast = r;
+    const o = r.options, f = Q.f, L = r.limits;
+    const sel = (k, list, label) => `<label class="mini-label">${label}<select class="form-input" data-qf="${k}"><option value="">All</option>${list.map((x) => `<option ${f[k] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+    $('#sq-filters', card).innerHTML = sel('municipality', o.municipalities, 'Municipality') + sel('cluster', o.clusters, 'Cluster') + sel('fieldCode', o.fields, 'Field code') + sel('tapper', o.tappers, 'Tapper') + (Object.keys(f).some((k) => f[k]) ? '<button class="btn btn-ghost btn-sm" data-qclear>✕ Clear</button>' : '');
+    $$('[data-qf]', card).forEach((s) => s.onchange = () => { const k = s.dataset.qf; f[k] = s.value || undefined;
+      const order = ['municipality', 'cluster', 'fieldCode', 'tapper']; order.slice(order.indexOf(k) + 1).forEach((x) => { delete f[x]; }); loadQuality(body, d); });
+    const cl = $('[data-qclear]', card); if (cl) cl.onclick = () => { Q.f = {}; loadQuality(body, d); };
+    const sm = r.summary, cs = r.compare && r.compare.summary;
+    const sel0 = f.tapper || f.fieldCode || f.cluster || f.municipality || 'All your areas';
+    $('#sq-note', card).textContent = `${sel0} · average per ${r.range.granularity} (weighted by ${d.unit}). Green band = good Brix (${num(L.brixLow, 1)} – ${num(L.brixHigh, 1)} °Bx). Red dashed line = pH ${num(L.phSour, 1)}.`;
+    $('#sq-strip', card).innerHTML = `<div><span>Avg Brix</span><b>${qChip(sm.avgBrix, 'brix', L, 1)}</b><small>${sm.brixMin !== null ? `range ${num(sm.brixMin, 1)} – ${num(sm.brixMax, 1)}` : 'no readings'}</small></div>
+      <div><span>Avg pH</span><b>${qChip(sm.avgPh, 'ph', L, 2)}</b><small>${sm.phMin !== null ? `lowest ${num(sm.phMin, 2)} on ${esc(App.fmtDate(sm.phMinDate))}` : 'no readings'}</small></div>
+      <div><span>Days below pH ${num(L.phSour, 1)}</span><b>${sm.daysPhBelow6}</b><small>of ${sm.daysWithPh} day(s) with pH</small></div>
+      <div><span>Readings</span><b>${num(Math.max(sm.readingsBrix, sm.readingsPh))}</b><small>Brix ${num(sm.readingsBrix)} · pH ${num(sm.readingsPh)} · ${num(sm.kg, 1)} ${d.unit}</small></div>
+      <div><span>Compared with</span><b>${r.compare ? esc(r.compare.label) : '—'}</b><small>${cs ? `Brix ${num(cs.avgBrix, 1)} · pH ${num(cs.avgPh, 2)}` : 'pick an area to compare'}</small></div>`;
+    $('#sq-legend', card).innerHTML = `<span><i class="lg-line" style="border-color:${QC.brix}"></i>Brix – ${esc(sel0)} (left)</span><span><i class="lg-line" style="border-color:${QC.ph}"></i>pH – ${esc(sel0)} (right)</span>${r.compare ? `<span><i class="lg-line dashed" style="border-color:${QC.brix};opacity:.5"></i>Brix – ${esc(r.compare.label)}</span><span><i class="lg-line dashed" style="border-color:${QC.ph};opacity:.5"></i>pH – ${esc(r.compare.label)}</span>` : ''}`;
+    const lb = $('#sq-limits-btn', card); lb.innerHTML = r.canEditLimits ? '<button class="btn btn-ghost btn-sm" data-qlim>⚙ Quality limits</button>' : '';
+    if (r.canEditLimits) $('[data-qlim]', card).onclick = () => limitsModal(L);
+    qualityChart($('#ch-quality', card), r);
+  }
+  function limitsModal(L) {
+    const inp = (k, l) => `<label class="form-group"><span class="form-label">${l}</span><input class="form-input" type="number" step="0.1" data-lim="${k}" value="${L[k]}"></label>`;
+    modal({ title: '⚙ Sap quality limits', body: `<p class="small muted">Used for the green / yellow / red chips and the lines on the Brix and pH chart.</p><div class="form-grid">${inp('brixLow', 'Good Brix from (°Bx)')}${inp('brixHigh', 'Good Brix up to (°Bx)')}${inp('brixWarn', 'Brix warning below (°Bx) – red under it')}${inp('phWarn', 'pH warning below (yellow)')}${inp('phSour', 'pH sour below (red, dashed line)')}</div>`,
+      actions: [{ label: 'Cancel' }, { label: 'Save', cls: 'btn-primary', onClick: async (close, el) => {
+        const limits = {}; $$('[data-lim]', el).forEach((i) => { limits[i.dataset.lim] = i.value; });
+        try { await HarvestAPI.call('saveSapQuality', { limits }); toast('Quality limits saved', 'success'); App.render(); } catch (e) { toast(e.message, 'error', 6000); return false; }
+      } }] });
+  }
+
   // ---------------------------------------------------------------------------
   // Page
   // ---------------------------------------------------------------------------
@@ -171,7 +261,7 @@
         <div class="filters">
           <label class="mini-label">From<input type="date" class="form-input" id="sf-from" value="${from}"></label>
           <label class="mini-label">To<input type="date" class="form-input" id="sf-to" value="${to}"></label>
-          ${sel('municipality', opts.municipalities, 'All municipalities')}${sel('cluster', opts.clusters, 'All clusters')}${sel('fieldCode', opts.fields, 'All fields')}${opts.areas.length ? sel('area', opts.areas, 'All areas') : ''}
+          ${sel('municipality', opts.municipalities, 'All municipalities')}${sel('cluster', opts.clusters, 'All clusters')}${sel('fieldCode', opts.fields, 'All fields')}${opts.areas.length ? sel('area', opts.areas, 'All areas') : ''}${(opts.tappers || []).length ? sel('tapper', opts.tappers, 'All tappers') : ''}
           <button class="btn btn-ghost btn-sm" id="sf-reset">Reset</button>
           ${App.perms.sap ? '<button class="btn btn-secondary btn-sm" id="sf-targets">🎯 Targets</button>' : ''}
         </div>
@@ -229,13 +319,15 @@
         </div>`; }).join('')}</div>
 
       <div class="section-row"><h3 class="section-title">${esc(App.fmtDate(d.range.from))} – ${esc(App.fmtDate(d.range.to))}</h3></div>
-      <div class="stat-grid stat-grid-6">
-        <div class="stat-card tone-green"><div class="stat-top"><span class="stat-label">Total sap</span></div><div class="stat-value">${num(t.kg, 1)}</div><div class="stat-sub">${unit} · ${t.rows} collections</div></div>
+      <div class="stat-grid">
+        <div class="stat-card tone-green"><div class="stat-top"><span class="stat-label">Total sap</span></div><div class="stat-value">${num(t.kg, 1)}</div><div class="stat-sub">${unit} · ${t.rows} collections · ${t.daysWithSap} day(s)</div></div>
+        <div class="stat-card tone-green"><div class="stat-top"><span class="stat-label">Average sap per day</span></div><div class="stat-value">${num(t.avgPerDay, 1)}</div><div class="stat-sub">${unit} · total ÷ days with collection${t.prevAvgPerDay ? ` · ${t.avgPerDay >= t.prevAvgPerDay ? '▲' : '▼'} ${num(Math.abs((t.avgPerDay - t.prevAvgPerDay) / t.prevAvgPerDay * 100), 1)}% vs the ${num(d.range.days)} days before` : ''}</div></div>
         <div class="stat-card tone-amber"><div class="stat-top"><span class="stat-label">Target</span></div><div class="stat-value">${num(t.target, 0)}</div><div class="stat-sub"><span class="status ${st.cls}">${st.icon} ${t.pct !== null ? num(t.pct, 1) + '%' : st.label}</span></div></div>
-        <div class="stat-card"><div class="stat-top"><span class="stat-label">Operational palms</span></div><div class="stat-value">${num(t.operationalPalms)}</div><div class="stat-sub">${t.fieldsWithSap} field${t.fieldsWithSap === 1 ? '' : 's'} with sap in this period</div></div>
-        <div class="stat-card"><div class="stat-top"><span class="stat-label">Sap per palm</span></div><div class="stat-value">${num(t.kgPerPalm, 2)}</div><div class="stat-sub">${unit}/palm this period</div></div>
-        <div class="stat-card"><div class="stat-top"><span class="stat-label">Sap per palm per day</span></div><div class="stat-value">${num(t.kgPerPalmPerDay, 3)}</div><div class="stat-sub">${unit}/palm/day (average)</div></div>
-        <div class="stat-card"><div class="stat-top"><span class="stat-label">Avg brix · tappers</span></div><div class="stat-value">${num(t.avgBrix, 1)}</div><div class="stat-sub">${t.tappers} tappers collected</div></div>
+        <div class="stat-card"><div class="stat-top"><span class="stat-label">Sap per palm per day</span></div><div class="stat-value">${num(t.kgPerPalmPerDay, 3)}</div><div class="stat-sub">${unit}/palm/day · ${num(t.operationalPalms)} operational palms</div></div>
+        <div class="stat-card"><div class="stat-top"><span class="stat-label">Sap per palm</span></div><div class="stat-value">${num(t.kgPerPalm, 2)}</div><div class="stat-sub">${unit}/palm this period · ${t.fieldsWithSap} field${t.fieldsWithSap === 1 ? '' : 's'}</div></div>
+        <div class="stat-card"><div class="stat-top"><span class="stat-label">Average Brix</span></div><div class="stat-value">${qChip(t.avgBrix, 'brix', t.limits, 1)}</div><div class="stat-sub">°Bx · weighted by ${unit}${t.brixMin !== null ? ` · range ${num(t.brixMin, 1)} – ${num(t.brixMax, 1)}` : ''}</div></div>
+        <div class="stat-card"><div class="stat-top"><span class="stat-label">Average pH</span></div><div class="stat-value">${qChip(t.avgPh, 'ph', t.limits, 2)}</div><div class="stat-sub">${t.phMin !== null ? `range ${num(t.phMin, 2)} – ${num(t.phMax, 2)} · ${t.daysPhBelow6} day(s) below ${num(t.limits.phSour, 1)}` : 'no pH readings'}</div></div>
+        <div class="stat-card"><div class="stat-top"><span class="stat-label">Readings · tappers</span></div><div class="stat-value">${num(t.readingsBrix)}</div><div class="stat-sub">with Brix · ${num(t.readingsPh)} with pH${t.rows ? ` (${num(t.readingsPh / t.rows * 100, 0)}%)` : ''} · ${t.tappers} tapper(s)</div></div>
       </div>
 
       <div class="card">
@@ -249,6 +341,22 @@
         </div>
         <details class="mt"><summary>Show chart data as a table</summary><div class="table-wrap"><table class="table small"><thead><tr><th>Period</th><th>Sap (${unit})</th><th>Target</th><th>% of target</th><th>Operational palms</th><th>${unit}/palm/day</th></tr></thead><tbody>
           ${d.series.map((s) => `<tr><td>${esc(gran === 'day' ? s.period : s.from + ' → ' + s.to)}</td><td>${num(s.kg, 1)}</td><td>${num(s.target, 1)}</td><td>${s.target ? num(s.kg / s.target * 100, 1) + '%' : '—'}</td><td>${num(s.operationalPalms)}</td><td>${num(s.kgPerPalmPerDay, 3)}</td></tr>`).join('')}</tbody></table></div></details>
+      </div>
+
+      <div class="card" id="sq-card">
+        <div class="card-header"><h3 class="card-title">📈 Brix and pH over time</h3>
+          <div class="btn-row tight"><div class="seg-group">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([k, l]) => `<button class="seg" data-qg="${k}">${l}</button>`).join('')}</div><span id="sq-limits-btn"></span></div></div>
+        <p class="muted small" id="sq-note">Average per ${gran} (weighted by ${unit}).</p>
+        <div class="filters" id="sq-filters"></div>
+        <div class="sq-strip" id="sq-strip"></div>
+        <div id="ch-quality" class="chart-box"><div class="loading-inline">Reading Brix and pH…</div></div>
+        <div class="legend sq-legend" id="sq-legend"></div>
+      </div>
+
+      <div class="grid-2 sap-lower">
+        <div class="card"><div class="card-header"><h3 class="card-title">💧 Sap per ${gran}</h3></div><p class="muted small">Sap collected per ${gran}; dashed line = average sap per day (${num(t.avgPerDay, 1)} ${unit}).</p><div id="ch-perday" class="chart-box"></div></div>
+        <div class="card"><div class="card-header"><h3 class="card-title">Per week</h3></div><div class="table-wrap"><table class="table small"><thead><tr><th>Week</th><th class="num">Days</th><th class="num">Sap (${unit})</th><th class="num">Avg ${unit}/day</th><th class="num">Avg Brix</th><th class="num">Avg pH</th></tr></thead><tbody>
+          ${(d.weeks || []).map((w) => `<tr><td><b>W${w.no}</b> <span class="muted tiny">${esc(App.fmtDate(w.from))}</span></td><td class="num">${w.days}</td><td class="num">${num(w.kg, 1)}</td><td class="num"><b>${num(w.avgPerDay, 1)}</b></td><td class="num">${qChip(w.avgBrix, 'brix', t.limits, 1)}</td><td class="num">${qChip(w.avgPh, 'ph', t.limits, 2)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No sap in this range.</td></tr>'}</tbody></table></div></div>
       </div>
 
       <div class="grid-2 sap-lower">
@@ -285,10 +393,13 @@
       barTargetChart($('#ch-main', body), d.series, gran);
       lineChart($('#ch-palms', body), d.series, gran, 'operationalPalms', (v) => num(v), 'operational palms');
       lineChart($('#ch-yield', body), d.series, gran, 'kgPerPalmPerDay', (v) => num(v, 2), 'sap per palm');
+      perDayChart($('#ch-perday', body), d.series, gran, t.avgPerDay, unit);
+      if (state.qLast) qualityChart($('#ch-quality', body), state.qLast);
     };
     requestAnimationFrame(charts);
     if (window.ResizeObserver) { let w = 0; new ResizeObserver(() => { const nw = $('#ch-main', body) ? $('#ch-main', body).clientWidth : 0; if (nw && Math.abs(nw - w) > 20) { w = nw; charts(); } }).observe(body); }
     drawTable(body, d);
+    loadQuality(body, d);
     $$('[data-group]', body).forEach((b) => b.onclick = () => { state.groupBy = b.dataset.group; App.render(); });
     $('#rank-by', body).onchange = (e) => { state.rankBy = e.target.value; App.render(); };
     $('#sap-csv', body).onclick = () => exportCsv(d);
@@ -322,23 +433,24 @@
     const unit = d.unit;
     const g = d.range.groupBy;
     const cols = g === 'tapper'
-      ? [['key', 'Tapper'], ['fieldList', 'Field(s)'], ['kg', `Sap (${unit})`, 1], ['daysWithSap', 'Days'], ['avgPerDay', `Avg ${unit}/day`, 1]]
+      ? [['key', 'Tapper'], ['fieldList', 'Field(s)'], ['kg', `Sap (${unit})`, 1], ['daysWithSap', 'Days'], ['avgPerDay', `Avg ${unit}/day`, 1], ['avgBrix', 'Avg Brix', 1], ['avgPh', 'Avg pH', 2]]
       : [['key', { field: 'Field code', cluster: 'Cluster', municipality: 'Municipality', area: 'Area' }[g]]]
         .concat(g === 'field' ? [['cluster', 'Cluster'], ['municipality', 'Municipality']] : g === 'cluster' ? [['municipality', 'Municipality']] : [])
-        .concat([['kg', `Sap (${unit})`, 1], ['target', 'Target', 0], ['pct', '% of target'], ['operationalPalms', 'Operational palms', 0], ['kgPerPalm', `${unit}/palm`, 2], ['kgPerPalmPerDay', `${unit}/palm/day`, 3], ['avgBrix', 'Avg brix', 1], ['daysWithSap', 'Days']]);
+        .concat([['kg', `Sap (${unit})`, 1], ['target', 'Target', 0], ['pct', '% of target'], ['operationalPalms', 'Operational palms', 0], ['kgPerPalm', `${unit}/palm`, 2], ['kgPerPalmPerDay', `${unit}/palm/day`, 3], ['avgPerDay', `Avg ${unit}/day`, 1], ['avgBrix', 'Avg Brix', 1], ['avgPh', 'Avg pH', 2], ['daysWithSap', 'Days']]);
     const rows = d.groups.slice().sort((a, b) => {
       const k = state.sort.key, av = a[k], bv = b[k];
       if (av === bv) return 0; if (av === null || av === undefined) return 1; if (bv === null || bv === undefined) return -1;
       return (av > bv ? 1 : -1) * state.sort.dir;
     });
     const tot = d.totals;
-    $('#sap-table', body).innerHTML = rows.length ? `<div class="table-wrap"><table class="table sap-tbl"><thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${typeof rows[0][k] === 'number' || ['kg', 'target', 'pct', 'operationalPalms', 'kgPerPalm', 'kgPerPalmPerDay', 'avgBrix', 'daysWithSap', 'avgPerDay'].includes(k) ? 'num' : ''}">${esc(l)}${state.sort.key === k ? (state.sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('')}</tr></thead><tbody>
+    $('#sap-table', body).innerHTML = rows.length ? `<div class="table-wrap"><table class="table sap-tbl"><thead><tr>${cols.map(([k, l]) => `<th data-sort="${k}" class="${typeof rows[0][k] === 'number' || ['kg', 'target', 'pct', 'operationalPalms', 'kgPerPalm', 'kgPerPalmPerDay', 'avgBrix', 'avgPh', 'daysWithSap', 'avgPerDay'].includes(k) ? 'num' : ''}">${esc(l)}${state.sort.key === k ? (state.sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('')}</tr></thead><tbody>
       ${rows.map((r) => `<tr ${g !== 'tapper' ? `data-drill="${esc(r.key)}" class="clickable"` : ''}>${cols.map(([k, , dp]) => {
         if (k === 'pct') { const s = statusOf(r.pct); return `<td class="num"><span class="pct-cell"><span class="mini-bar"><span style="width:${Math.min(100, r.pct || 0)}%"></span></span>${r.pct !== null ? num(r.pct, 1) + '%' : '—'} <span class="status-dot-s ${s.cls}" title="${s.label}">${s.icon}</span></span></td>`; }
         const v = r[k];
+        if (k === 'avgBrix' || k === 'avgPh') return `<td class="num">${qChip(v, k === 'avgBrix' ? 'brix' : 'ph', tot.limits, dp)}</td>`;
         return typeof v === 'number' ? `<td class="num">${num(v, dp)}</td>` : `<td>${esc(v === undefined || v === null || v === '' ? '—' : v)}${k === 'operationalPalms' && r.palmEstimated ? ' *' : ''}</td>`;
       }).join('')}</tr>`).join('')}
-      ${g !== 'tapper' ? `<tr class="total-row"><td><b>Total</b></td>${cols.slice(1).map(([k, , dp]) => k === 'pct' ? `<td class="num"><b>${tot.pct !== null ? num(tot.pct, 1) + '%' : '—'}</b></td>` : ['kg', 'target', 'operationalPalms', 'kgPerPalm', 'kgPerPalmPerDay', 'avgBrix'].includes(k) ? `<td class="num"><b>${num(tot[k], dp)}</b></td>` : '<td></td>').join('')}</tr>` : ''}
+      ${g !== 'tapper' ? `<tr class="total-row"><td><b>Total</b></td>${cols.slice(1).map(([k, , dp]) => k === 'pct' ? `<td class="num"><b>${tot.pct !== null ? num(tot.pct, 1) + '%' : '—'}</b></td>` : ['kg', 'target', 'operationalPalms', 'kgPerPalm', 'kgPerPalmPerDay', 'avgBrix', 'avgPh', 'avgPerDay'].includes(k) ? `<td class="num"><b>${num(tot[k], dp)}</b></td>` : '<td></td>').join('')}</tr>` : ''}
       </tbody></table></div>${g === 'field' ? '<p class="muted small">Tap a field to see only that field. Targets for a cluster/municipality/overall use their own target when one is set, otherwise the sum of their fields.</p>' : ''}` : '<p class="muted">No sap data for this selection.</p>';
     $$('[data-sort]', body).forEach((th) => th.onclick = () => { const k = th.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : -1 }; drawTable(body, d); });
     $$('[data-drill]', body).forEach((tr) => tr.onclick = () => {
