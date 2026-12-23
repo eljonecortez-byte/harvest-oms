@@ -115,6 +115,14 @@
         dt('damageDate', 'Date'), num('quantity', 'Quantity', { min: 1 }), sel('reason', 'Reason', 'damageReasons'), sel('supervisor', 'Supervisor', 'supervisors'),
         { name: 'remarks', label: 'Remarks', type: 'textarea', required: false, maxlength: 500 }, photos('Photo of the damaged materials')]
     },
+    material_return: {
+      route: 'damage-return', label: 'Damage Return', icon: '↩️', prefix: 'MRT', timestamp: true, group: 'materials',
+      desc: 'Damaged materials returned to the warehouse. Pick the damage report it closes.',
+      fields: [sel('cluster', 'Cluster', 'clusters'), sel('fieldCode', 'Field Code', 'fieldCodes', { parentField: 'cluster' }),
+        link('damageTxn', 'Damage report', 'materials', 'damages', 'Damage reports of this field not yet fully returned.'),
+        sel('itemCode', 'Item Code', 'itemCodes'), dt('returnDate', 'Date Returned'), num('quantity', 'Quantity Returned', { min: 1 }), sel('supervisor', 'Supervisor', 'supervisors'),
+        { name: 'remarks', label: 'Remarks', type: 'textarea', required: false, maxlength: 500 }, photos('Photo of the returned materials')]
+    },
     material_transfer: {
       route: 'material-transfer', label: 'Material Transfer', icon: '🔀', prefix: 'MTR', timestamp: true, group: 'materials',
       desc: 'Materials moved from one field to another. The expected count goes down in one field and up in the other.',
