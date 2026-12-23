@@ -855,3 +855,14 @@ body[data-theme="night"] #am-tbl th:last-child, body[data-theme="night"] #am-tbl
 .mi-filters .mini-label { flex: 0 1 150px; } .mi-filters .mini-label .form-input { width: 100%; min-width: 0; }
 .mi-wk { overflow: hidden; } .mi-wk .g { min-width: 0; }
 @media (max-width: 600px) { .mi-wk { gap: 3px; } .mi-wk .bs i { width: 5px; } .mi-wk .bs { gap: 1px; } .mi-hb .nm { width: 110px; } }
+
+/* ---------- Sap quality (v3.5.0) ---------- */
+.q-chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 800; }
+.stat-value .q-chip { font-size: inherit; padding: 0 10px; }
+.q-g { background: #E2F3E9; color: #1F6B45; } .q-y { background: #FDF1D6; color: #8A5A00; } .q-r { background: #FBE3E0; color: #A3241A; }
+#sq-filters { align-items: flex-end; margin-bottom: 8px; } #sq-filters .mini-label { display: flex; flex-direction: column; gap: 2px; font-size: .72rem; font-weight: 700; color: var(--text3); flex: 0 1 180px; } #sq-filters .form-input { width: 100%; }
+.sq-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; background: var(--cream-2, #F6F3EA); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+.sq-strip span { display: block; font-size: .7rem; color: var(--text3); } .sq-strip b { font-size: 1.05rem; } .sq-strip small { display: block; font-size: .7rem; color: var(--text3); }
+.sq-legend { flex-wrap: wrap; margin-top: 6px; }
+@media (max-width: 700px) { .sq-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sq-strip b, .sq-strip .q-chip { display: inline-block; width: auto; }
